@@ -1,0 +1,131 @@
+[gd_scene load_steps=20 format=3]
+
+[ext_resource type="Script" path="res://scripts/road/road_manager.gd" id="1_road"]
+[ext_resource type="PackedScene" path="res://scenes/player_car.tscn" id="2_car"]
+[ext_resource type="Script" path="res://scripts/camera/chase_camera.gd" id="3_camera"]
+[ext_resource type="Script" path="res://scripts/ui/touch_hud.gd" id="4_hud"]
+[ext_resource type="Texture2D" path="res://assets/ui/btn_left.png" id="5_btn_left"]
+[ext_resource type="Texture2D" path="res://assets/ui/btn_left_pressed.png" id="6_btn_left_pressed"]
+[ext_resource type="Texture2D" path="res://assets/ui/btn_right.png" id="7_btn_right"]
+[ext_resource type="Texture2D" path="res://assets/ui/btn_right_pressed.png" id="8_btn_right_pressed"]
+[ext_resource type="Texture2D" path="res://assets/ui/btn_brake.png" id="9_btn_brake"]
+[ext_resource type="Texture2D" path="res://assets/ui/btn_brake_pressed.png" id="10_btn_brake_pressed"]
+[ext_resource type="Texture2D" path="res://assets/ui/btn_accel.png" id="11_btn_accel"]
+[ext_resource type="Texture2D" path="res://assets/ui/btn_accel_pressed.png" id="12_btn_accel_pressed"]
+[ext_resource type="Texture2D" path="res://assets/textures/road/road_asphalt.png" id="13_road_tex"]
+[ext_resource type="Texture2D" path="res://assets/textures/road/ground_sand.png" id="14_ground_tex"]
+
+[sub_resource type="ProceduralSkyMaterial" id="SkyMaterial_1"]
+sky_top_color = Color(0.24, 0.48, 0.84, 1)
+sky_horizon_color = Color(0.7, 0.8, 0.9, 1)
+ground_bottom_color = Color(0.58, 0.52, 0.4, 1)
+ground_horizon_color = Color(0.7, 0.8, 0.9, 1)
+
+[sub_resource type="Sky" id="Sky_1"]
+sky_material = SubResource("SkyMaterial_1")
+
+[sub_resource type="Environment" id="Environment_1"]
+background_mode = 2
+sky = SubResource("Sky_1")
+ambient_light_source = 2
+ambient_light_color = Color(0.68, 0.74, 0.84, 1)
+ambient_light_energy = 1.0
+tonemap_mode = 0
+fog_enabled = true
+fog_mode = 1
+fog_light_color = Color(0.72, 0.8, 0.9, 1)
+fog_density = 1.0
+fog_depth_begin = 130.0
+fog_depth_end = 370.0
+fog_sky_affect = 0.0
+
+[sub_resource type="StandardMaterial3D" id="Mat_road"]
+resource_name = "RoadAsphalt"
+albedo_texture = ExtResource("13_road_tex")
+roughness = 0.9
+metallic_specular = 0.25
+uv1_scale = Vector3(1, 5, 1)
+texture_filter = 5
+
+[sub_resource type="StandardMaterial3D" id="Mat_ground"]
+resource_name = "GroundSand"
+albedo_texture = ExtResource("14_ground_tex")
+roughness = 1.0
+metallic_specular = 0.1
+uv1_scale = Vector3(44, 5, 1)
+
+[sub_resource type="RectangleShape2D" id="Shape_steer"]
+size = Vector2(180, 180)
+
+[sub_resource type="RectangleShape2D" id="Shape_pedal"]
+size = Vector2(200, 200)
+
+[node name="Main" type="Node3D"]
+
+[node name="WorldEnvironment" type="WorldEnvironment" parent="."]
+environment = SubResource("Environment_1")
+
+[node name="Sun" type="DirectionalLight3D" parent="."]
+transform = Transform3D(0.819152, -0.404418, 0.406737, 0, 0.708858, 0.705354, -0.573576, -0.577866, 0.58055, 0, 30, 0)
+light_energy = 1.15
+shadow_enabled = true
+shadow_opacity = 0.75
+directional_shadow_mode = 2
+directional_shadow_max_distance = 70.0
+directional_shadow_fade_start = 0.85
+
+[node name="RoadManager" type="Node3D" parent="."]
+script = ExtResource("1_road")
+target_path = NodePath("../PlayerCar")
+road_material = SubResource("Mat_road")
+ground_material = SubResource("Mat_ground")
+
+[node name="PlayerCar" parent="." instance=ExtResource("2_car")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -1.75, 0, 0)
+
+[node name="ChaseCamera" type="Camera3D" parent="."]
+current = true
+fov = 65.0
+near = 0.3
+far = 500.0
+script = ExtResource("3_camera")
+target_path = NodePath("../PlayerCar")
+
+[node name="HUD" type="CanvasLayer" parent="."]
+script = ExtResource("4_hud")
+
+[node name="Left" type="TouchScreenButton" parent="HUD"]
+position = Vector2(28, 500)
+texture_normal = ExtResource("5_btn_left")
+texture_pressed = ExtResource("6_btn_left_pressed")
+action = &"steer_left"
+shape = SubResource("Shape_steer")
+passby_press = true
+visibility_mode = 0
+
+[node name="Right" type="TouchScreenButton" parent="HUD"]
+position = Vector2(228, 500)
+texture_normal = ExtResource("7_btn_right")
+texture_pressed = ExtResource("8_btn_right_pressed")
+action = &"steer_right"
+shape = SubResource("Shape_steer")
+passby_press = true
+visibility_mode = 0
+
+[node name="Brake" type="TouchScreenButton" parent="HUD"]
+position = Vector2(802, 480)
+texture_normal = ExtResource("9_btn_brake")
+texture_pressed = ExtResource("10_btn_brake_pressed")
+action = &"brake"
+shape = SubResource("Shape_pedal")
+passby_press = true
+visibility_mode = 0
+
+[node name="Accelerate" type="TouchScreenButton" parent="HUD"]
+position = Vector2(1022, 480)
+texture_normal = ExtResource("11_btn_accel")
+texture_pressed = ExtResource("12_btn_accel_pressed")
+action = &"accelerate"
+shape = SubResource("Shape_pedal")
+passby_press = true
+visibility_mode = 0

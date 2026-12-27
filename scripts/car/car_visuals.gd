@@ -1,0 +1,43 @@
+class_name CarVisuals
+extends Node3D
+## Animates the wheels of the Dena Plus model.
+## This node holds the FBX model rotated 180 degrees, so in this node's space
+## the car front points to +Z. Steering right is a negative Y rotation here.
+
+## Radius of the tyre in metres, measured from the Dena Plus model.
+@export var wheel_radius: float = 0.3265
+@export var front_left_wheel: NodePath
+@export var front_right_wheel: NodePath
+@export var rear_left_wheel: NodePath
+@export var rear_right_wheel: NodePath
+
+var _roll_angle: float = 0.0
+var _front_wheels: Array[Node3D] = []
+var _rear_wheels: Array[Node3D] = []
+
+
+func _ready() -> void:
+	_front_wheels = _resolve([front_left_wheel, front_right_wheel])
+	_rear_wheels = _resolve([rear_left_wheel, rear_right_wheel])
+	if _front_wheels.size() < 2 or _rear_wheels.size() < 2:
+		push_warning("CarVisuals: some wheel nodes were not found. Check the wheel NodePaths.")
+
+
+func _resolve(paths: Array) -> Array[Node3D]:
+	var result: Array[Node3D] = []
+	for p in paths:
+		var node := get_node_or_null(p) as Node3D
+		if node != null:
+			result.append(node)
+	return result
+
+
+## Call every physics frame. speed is forward speed in m/s, steer_angle is in
+## radians and is positive when steering right.
+func update_wheels(speed: float, steer_angle: float, delta: float) -> void:
+	_roll_angle = wrapf(_roll_angle + speed / wheel_radius * delta, -PI, PI)
+	var steer_rotation := -steer_angle
+	for wheel in _front_wheels:
+		wheel.rotation = Vector3(_roll_angle, steer_rotation, 0.0)
+	for wheel in _rear_wheels:
+		wheel.rotation = Vector3(_roll_angle, 0.0, 0.0)

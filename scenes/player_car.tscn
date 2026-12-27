@@ -1,0 +1,19 @@
+[gd_scene load_steps=4 format=3]
+
+[ext_resource type="Script" path="res://scripts/car/player_car.gd" id="1_car"]
+[ext_resource type="Script" path="res://scripts/car/car_visuals.gd" id="2_visuals"]
+[ext_resource type="PackedScene" path="res://assets/models/car/dena-shop.FBX" id="3_dena"]
+
+[node name="PlayerCar" type="Node3D"]
+script = ExtResource("1_car")
+visuals_path = NodePath("CarModel")
+
+[node name="CarModel" type="Node3D" parent="."]
+transform = Transform3D(-1, 0, 0, 0, 1, 0, 0, 0, -1, 0, 0, 0)
+script = ExtResource("2_visuals")
+front_left_wheel = NodePath("DenaModel/tire_fl")
+front_right_wheel = NodePath("DenaModel/tire_fr")
+rear_left_wheel = NodePath("DenaModel/tire_rl")
+rear_right_wheel = NodePath("DenaModel/tire_rr")
+
+[node name="DenaModel" parent="CarModel" instance=ExtResource("3_dena")]
