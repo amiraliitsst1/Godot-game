@@ -1,8 +1,9 @@
-[gd_scene load_steps=4 format=3]
+[gd_scene load_steps=5 format=3]
 
 [ext_resource type="Script" path="res://scripts/car/player_car.gd" id="1_car"]
 [ext_resource type="Script" path="res://scripts/car/car_visuals.gd" id="2_visuals"]
 [ext_resource type="PackedScene" path="res://assets/models/car/dena-shop.FBX" id="3_dena"]
+[ext_resource type="Script" path="res://scripts/audio/engine_audio.gd" id="4_audio"]
 
 [node name="PlayerCar" type="Node3D"]
 script = ExtResource("1_car")
@@ -15,5 +16,8 @@ front_left_wheel = NodePath("DenaModel/tire_fl")
 front_right_wheel = NodePath("DenaModel/tire_fr")
 rear_left_wheel = NodePath("DenaModel/tire_rl")
 rear_right_wheel = NodePath("DenaModel/tire_rr")
+
+[node name="EngineAudio" type="Node" parent="."]
+script = ExtResource("4_audio")
 
 [node name="DenaModel" parent="CarModel" instance=ExtResource("3_dena")]

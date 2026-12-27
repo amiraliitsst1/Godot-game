@@ -44,6 +44,9 @@ extends Node3D
 ## Path to the CarVisuals node that animates the wheels.
 @export var visuals_path: NodePath
 
+## False while the start menu is open: the pedals and steering are ignored.
+var controls_enabled := true
+
 var _visuals: CarVisuals
 
 var _velocity: Vector2 = Vector2.ZERO
@@ -61,9 +64,13 @@ func _ready() -> void:
 
 
 func _physics_process(delta: float) -> void:
-	var throttle := Input.get_action_strength("accelerate")
-	var brake := Input.get_action_strength("brake")
-	var steer_input := Input.get_action_strength("steer_right") - Input.get_action_strength("steer_left")
+	var throttle := 0.0
+	var brake := 0.0
+	var steer_input := 0.0
+	if controls_enabled:
+		throttle = Input.get_action_strength("accelerate")
+		brake = Input.get_action_strength("brake")
+		steer_input = Input.get_action_strength("steer_right") - Input.get_action_strength("steer_left")
 
 	_update_steering(steer_input, delta)
 	var yaw_rate := _forward_speed * tan(_steer) / wheel_base
@@ -107,6 +114,24 @@ func get_forward_speed() -> float:
 ## Forward speed in kilometres per hour, always positive.
 func get_speed_kmh() -> float:
 	return absf(_forward_speed) * 3.6
+
+
+## Enables or disables the pedals and steering. Used by the start menu.
+func set_controls_enabled(enabled: bool) -> void:
+	controls_enabled = enabled
+	if not enabled:
+		_steer = 0.0
+
+
+## Current velocity on the road plane as Vector2(world X, world Z) in m/s.
+func get_planar_velocity() -> Vector2:
+	return Vector2(_velocity.x, _velocity.y)
+
+
+## Applies a velocity change Vector2(world X, world Z) from a collision.
+func apply_collision_impulse(impulse_xz: Vector2) -> void:
+	_velocity += Vector2(impulse_xz.x, impulse_xz.y)
+	_forward_speed = _velocity.dot(Vector2(-sin(_yaw), -cos(_yaw)))
 
 
 func _steer_limit(speed: float) -> float:

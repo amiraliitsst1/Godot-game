@@ -1,0 +1,19 @@
+[remap]
+
+importer="mp3"
+type="AudioStreamMP3"
+uid="uid://cbapca3m2gwcf"
+path="res://.godot/imported/Sedaaye Manba Egzoz Beloochi _ 8 _ 128.mp3-ac0c7a8f365ff1b95499efe2f819add2.mp3str"
+
+[deps]
+
+source_file="res://Sedaaye Manba Egzoz Beloochi _ 8 _ 128.mp3"
+dest_files=["res://.godot/imported/Sedaaye Manba Egzoz Beloochi _ 8 _ 128.mp3-ac0c7a8f365ff1b95499efe2f819add2.mp3str"]
+
+[params]
+
+loop=false
+loop_offset=0
+bpm=0
+beat_count=0
+bar_beats=4

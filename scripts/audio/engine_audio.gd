@@ -1,0 +1,300 @@
+class_name EngineAudio
+extends Node
+## Engine and Baloochi exhaust sound for the player's white Dena Plus only.
+##
+## Every sample is cut from the original recording
+## "Sedaaye Manba Egzoz Beloochi _ 8 _ 128.mp3" by tools/build_exhaust_samples.py
+## (the MP3 itself stays untouched in the project root).
+##
+## How it works:
+## - A small tachometer model (5-speed automatic, idle 900, cutoff 6800 rpm)
+##   follows the real car speed, throttle and brake of PlayerCar.
+## - Four seamless RPM layers (idle, mid, mid-high, high) are pitched by
+##   rpm / reference_rpm and cross-faded, so the firing frequency always
+##   matches the engine speed and the timbre stays natural over the range.
+## - When the rpm reaches the cutoff with the throttle held, the regular
+##   layers are silenced and a seamless 11 Hz limiter loop (built from the
+##   high-rpm part of the same MP3: reconnect / cut / reconnect) takes over.
+##   Releasing the throttle stops the limiter at once.
+
+signal limiter_state_changed(active: bool)
+
+const STREAM_IDLE: AudioStream = preload("res://assets/audio/exhaust/dena_exhaust_idle.wav")
+const STREAM_MID: AudioStream = preload("res://assets/audio/exhaust/dena_exhaust_mid.wav")
+const STREAM_MIDHIGH: AudioStream = preload("res://assets/audio/exhaust/dena_exhaust_midhigh.wav")
+const STREAM_HIGH: AudioStream = preload("res://assets/audio/exhaust/dena_exhaust_high.wav")
+const STREAM_LIMITER: AudioStream = preload("res://assets/audio/exhaust/dena_exhaust_limiter.wav")
+
+const ENGINE_BUS := "Engine"
+
+const IDLE_RPM := 900.0
+const REDLINE_RPM := 7200.0
+const LIMITER_RPM := 6800.0
+const LIMITER_RELEASE_RPM := 6700.0
+const LIMITER_MIN_THROTTLE := 0.8
+const MAX_REVERSE_SPEED := 9.0
+
+## Speed in m/s at REDLINE_RPM for each forward gear (index 1..5).
+## 5th gear reaches the limiter at about 208 km/h; the car's own top speed
+## stays 216 km/h, so the limiter is heard at the very top of 5th gear.
+const GEAR_TOP_SPEED := [0.0, 13.5, 24.5, 37.0, 49.0, 61.5]
+
+## Reference engine speed (rpm) of each sample at pitch_scale 1.0.
+## They match the firing frequency of the recording windows (f0 * 30).
+const REF_IDLE := 1275.0
+const REF_MID := 5088.0
+const REF_MIDHIGH := 6150.0
+const REF_HIGH := 7170.0
+const REF_LIMITER := 6800.0
+
+const LAYER_NAMES := ["IdlePlayer", "MidPlayer", "MidHighPlayer", "HighPlayer"]
+const LAYER_TRIMS := [1.0, 1.45, 1.6, 2.1]
+const LIMITER_TRIM := 1.8
+
+var _car: PlayerCar
+
+var _players: Array[AudioStreamPlayer] = []
+var _limiter_player: AudioStreamPlayer
+
+var _rpm := IDLE_RPM
+var _gear := 1
+var _throttle := 0.0
+var _brake := 0.0
+var _shift_cooldown := 0.0
+var _limiter_active := false
+
+# Short fades between the normal layers and the limiter loop (no clicks).
+var _engine_mix := 1.0
+var _limiter_mix := 0.0
+
+
+func _ready() -> void:
+	process_physics_priority = 10
+	_car = get_parent() as PlayerCar
+	_setup_bus()
+	for i in 4:
+		var stream: AudioStream = [STREAM_IDLE, STREAM_MID, STREAM_MIDHIGH, STREAM_HIGH][i]
+		var player := _create_player(stream, LAYER_NAMES[i])
+		_players.append(player)
+	_limiter_player = _create_player(STREAM_LIMITER, "LimiterPlayer")
+	_limiter_player.volume_db = -80.0
+	for player in _players:
+		player.play(0.0)
+	_update_pitch()
+	_apply_gains()
+
+
+func _physics_process(delta: float) -> void:
+	var controls_on: bool = _car != null and _car.controls_enabled
+	if controls_on:
+		_throttle = clampf(Input.get_action_strength("accelerate"), 0.0, 1.0)
+		_brake = clampf(Input.get_action_strength("brake"), 0.0, 1.0)
+	else:
+		_throttle = 0.0
+		_brake = 0.0
+	var speed := 0.0
+	if _car != null:
+		speed = _car.get_forward_speed()
+	_update_rpm(speed, delta)
+	_update_pitch()
+
+
+func _process(delta: float) -> void:
+	var engine_target := 0.0 if _limiter_active else 1.0
+	var limiter_target := 1.0 if _limiter_active else 0.0
+	_engine_mix = move_toward(_engine_mix, engine_target, delta / 0.025)
+	_limiter_mix = move_toward(_limiter_mix, limiter_target, delta / 0.015)
+	if _limiter_active and not _limiter_player.playing:
+		_limiter_player.play(0.0)
+	if _limiter_mix <= 0.0 and not _limiter_active and _limiter_player.playing:
+		_limiter_player.stop()
+	_apply_gains()
+
+
+# --- Public state (used by tests and tuning tools) -------------------------
+
+func get_rpm() -> float:
+	return _rpm
+
+
+func get_gear() -> int:
+	return _gear
+
+
+func get_throttle() -> float:
+	return _throttle
+
+
+func get_brake() -> float:
+	return _brake
+
+
+func is_limiter_active() -> bool:
+	return _limiter_active
+
+
+func get_layer_players() -> Array[AudioStreamPlayer]:
+	return _players
+
+
+func get_limiter_player() -> AudioStreamPlayer:
+	return _limiter_player
+
+
+## Volume weight (0..1) of each layer: idle, mid, mid-high, high.
+func get_layer_weights() -> Array[float]:
+	return _layer_weights(_rpm)
+
+
+## Current linear gains of the layers (after volume setting and fades).
+func get_layer_gains() -> Array[float]:
+	var weights := _layer_weights(_rpm)
+	var master := AudioSettings.get_engine_gain()
+	var load_gain := _load_gain()
+	var gains: Array[float] = []
+	for i in 4:
+		gains.append(float(weights[i]) * float(LAYER_TRIMS[i]) * load_gain * _engine_mix * master)
+	return gains
+
+
+func get_limiter_gain() -> float:
+	return LIMITER_TRIM * _limiter_mix * AudioSettings.get_engine_gain()
+
+
+# --- Tachometer model ------------------------------------------------------
+
+func _update_rpm(speed: float, delta: float) -> void:
+	var reversing := speed < -0.1
+	var rolling := IDLE_RPM
+	if reversing:
+		_gear = 1
+		rolling = IDLE_RPM + clampf(absf(speed) / MAX_REVERSE_SPEED, 0.0, 1.0) * 2600.0
+	else:
+		_update_gear(speed, delta)
+		var top_speed: float = float(GEAR_TOP_SPEED[_gear])
+		rolling = IDLE_RPM + clampf(speed / top_speed, 0.0, 1.06) * (REDLINE_RPM - IDLE_RPM)
+
+	# Lifting the throttle lets the engine drop below the wheel speed (like an
+	# automatic gearbox that unlocks its converter), then the rpm follows the
+	# decreasing speed. Braking makes it fall faster because the speed falls faster.
+	var drive_factor := lerpf(0.82, 1.0, clampf(_throttle / 0.3, 0.0, 1.0))
+	var target := IDLE_RPM + (rolling - IDLE_RPM) * drive_factor
+	var launch_floor := IDLE_RPM + _throttle * 2300.0
+	target = maxf(target, launch_floor)
+
+	if _limiter_active:
+		if _throttle < LIMITER_MIN_THROTTLE or _rpm < LIMITER_RELEASE_RPM or reversing or _gear != 5:
+			_limiter_active = false
+			limiter_state_changed.emit(false)
+	else:
+		if not reversing and _gear == 5 and _throttle >= LIMITER_MIN_THROTTLE and _rpm >= LIMITER_RPM:
+			_limiter_active = true
+			limiter_state_changed.emit(true)
+
+	if _limiter_active:
+		# The sample loop cuts and reconnects the engine 11 times a second;
+		# the rpm is held at the cutoff while the throttle stays held.
+		_rpm = move_toward(_rpm, LIMITER_RPM, 6000.0 * delta)
+	else:
+		var rate := 14.0 if target > _rpm else (6.0 + 5.0 * _brake)
+		_rpm = lerpf(_rpm, target, 1.0 - exp(-rate * delta))
+		# The engine cannot spin past the cutoff. With a light throttle the rpm
+		# simply sits at the cutoff; the limiter cuts only at high throttle.
+		_rpm = clampf(_rpm, IDLE_RPM * 0.9, LIMITER_RPM)
+
+
+func _update_gear(speed: float, delta: float) -> void:
+	_shift_cooldown = maxf(_shift_cooldown - delta, 0.0)
+	if _shift_cooldown > 0.0:
+		return
+	var up_rpm := lerpf(2300.0, 6650.0, _throttle)
+	if _gear < 5 and _throttle > 0.05 and _rpm >= up_rpm:
+		_gear += 1
+		_shift_cooldown = 0.35
+		return
+	if _gear > 1:
+		var down_rpm := lerpf(1700.0, 3300.0, _throttle)
+		if _rpm <= down_rpm:
+			var lower_top: float = float(GEAR_TOP_SPEED[_gear - 1])
+			var lower_rolling := IDLE_RPM + clampf(speed / lower_top, 0.0, 1.06) * (REDLINE_RPM - IDLE_RPM)
+			# Never shift down into a gear that would immediately shift up again.
+			if lower_rolling < up_rpm - 400.0:
+				_gear -= 1
+				_shift_cooldown = 0.5
+
+
+# --- Audio -----------------------------------------------------------------
+
+func _layer_weights(rpm: float) -> Array[float]:
+	var to_mid := _smoothstep(1400.0, 2700.0, rpm)
+	var to_midhigh := _smoothstep(3900.0, 5100.0, rpm)
+	var to_high := _smoothstep(5600.0, 6500.0, rpm)
+	var weights: Array[float] = []
+	weights.append(1.0 - to_mid)
+	weights.append(to_mid * (1.0 - to_midhigh))
+	weights.append(to_midhigh * (1.0 - to_high))
+	weights.append(to_high)
+	return weights
+
+
+func _load_gain() -> float:
+	return 0.6 + 0.4 * _throttle
+
+
+func _update_pitch() -> void:
+	var refs := [REF_IDLE, REF_MID, REF_MIDHIGH, REF_HIGH]
+	for i in 4:
+		var ref := float(refs[i])
+		_players[i].pitch_scale = clampf(_rpm / ref, 0.2, 3.0)
+	if _limiter_player != null:
+		_limiter_player.pitch_scale = clampf(_rpm / REF_LIMITER, 0.85, 1.15)
+
+
+func _apply_gains() -> void:
+	var weights := _layer_weights(_rpm)
+	var master := AudioSettings.get_engine_gain()
+	var load_gain := _load_gain()
+	for i in 4:
+		var gain := float(weights[i]) * float(LAYER_TRIMS[i]) * load_gain * _engine_mix * master
+		_players[i].volume_db = linear_to_db(maxf(gain, 0.0001))
+	if _limiter_player != null:
+		var limiter_gain := LIMITER_TRIM * _limiter_mix * master
+		_limiter_player.volume_db = linear_to_db(maxf(limiter_gain, 0.0001))
+
+
+func _setup_bus() -> void:
+	if AudioServer.get_bus_index(ENGINE_BUS) != -1:
+		return
+	var index := AudioServer.bus_count
+	AudioServer.add_bus(index)
+	AudioServer.set_bus_name(index, ENGINE_BUS)
+	AudioServer.set_bus_send(index, "Master")
+	var limiter := AudioEffectHardLimiter.new()
+	limiter.ceiling_db = -0.5
+	AudioServer.add_bus_effect(index, limiter)
+
+
+func _create_player(stream: AudioStream, player_name: String) -> AudioStreamPlayer:
+	var player := AudioStreamPlayer.new()
+	player.name = player_name
+	player.bus = ENGINE_BUS
+	player.stream = _make_loop(stream)
+	player.volume_db = -80.0
+	add_child(player)
+	return player
+
+
+func _make_loop(stream: AudioStream) -> AudioStream:
+	var wav := stream as AudioStreamWAV
+	if wav == null:
+		return stream
+	var frames := int(round(wav.get_length() * float(wav.mix_rate)))
+	wav.loop_mode = AudioStreamWAV.LOOP_FORWARD
+	wav.loop_begin = 0
+	wav.loop_end = frames
+	return wav
+
+
+static func _smoothstep(edge0: float, edge1: float, x: float) -> float:
+	var t := clampf((x - edge0) / (edge1 - edge0), 0.0, 1.0)
+	return t * t * (3.0 - 2.0 * t)

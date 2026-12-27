@@ -1,0 +1,560 @@
+class_name TrafficManager
+extends Node3D
+## Intelligent traffic system for the endless four-lane highway.
+##
+## - ONE_WAY: all four lanes move toward -Z, the same direction as the player.
+## - TWO_WAY: lanes 0 and 1 (the two left lanes) move toward +Z and come toward
+##   the player. Lanes 2 and 3 (the two right lanes) move toward -Z together
+##   with the player.
+## - Cars keep their lane, keep a safe distance to the car in front and change
+##   lanes only when there is a clear gap in an adjacent lane of the same
+##   direction.
+## - The player and the cars collide with oriented boxes on the road plane.
+##   Collisions push both cars apart and change the velocity of both.
+## - Vehicles are pooled and reused, and cars are recycled far behind the
+##   player (or far ahead when the player is slower than them).
+##
+## Spawning, speed and density are configured by the exported properties.
+
+enum Mode { ONE_WAY, TWO_WAY }
+
+@export_group("Scene")
+## Path to the player car. Traffic spawns and recycles around it.
+@export var player_path: NodePath
+## Path to the RoadManager. It gives the lane centres.
+@export var road_path: NodePath
+
+@export_group("Traffic")
+## 0.0 means no traffic. 1.0 fills the whole spawn area (max_vehicles cars).
+@export_range(0.0, 1.0, 0.05) var traffic_density: float = 0.65
+## Slowest cruise speed of a traffic car in km/h.
+@export_range(30.0, 160.0, 1.0) var traffic_speed_min_kmh: float = 65.0
+## Fastest cruise speed of a traffic car in km/h.
+@export_range(30.0, 160.0, 1.0) var traffic_speed_max_kmh: float = 110.0
+## Biggest number of traffic vehicles that can exist at the same time.
+@export_range(0, 40, 1) var max_vehicles: int = 24
+## If false, cars never change lanes.
+@export var lane_changes_enabled: bool = true
+
+const LANE_COUNT := 4
+## Traffic is spawned from this far ahead of the player to the far spawn edge.
+const SPAWN_AHEAD_NEAR := 55.0
+const SPAWN_AHEAD_FAR := 330.0
+## New cars enter the road in this far band, where the fog hides the pop-in.
+const SPAWN_BAND_NEAR := 250.0
+## Cars behind the player (or farther ahead than this) are recycled.
+const DESPAWN_BEHIND := 45.0
+const DESPAWN_AHEAD := 430.0
+const SPAWN_INTERVAL := 0.3
+## Minimum free length around a new car, so cars never spawn inside each other.
+const SPAWN_MIN_GAP := 13.0
+## A colour is not picked for a new car if it is used within this distance.
+const COLOR_NEAR_DISTANCE := 45.0
+## Lane change safety margins in metres.
+const LANE_CHANGE_BEHIND := 12.0
+const LANE_CHANGE_AHEAD_BASE := 15.0
+const LANE_CHANGE_AHEAD_PER_SPEED := 0.35
+## Player collision box and mass (from the Dena Plus model bounds).
+const PLAYER_MASS := 1350.0
+const PLAYER_HALF_WIDTH := 0.92
+const PLAYER_HALF_LENGTH := 2.2
+const COLLISION_RESTITUTION := 0.25
+
+var _mode: int = Mode.ONE_WAY
+var _running := false
+var _player: PlayerCar = null
+var _road: RoadManager = null
+var _rng := RandomNumberGenerator.new()
+var _pool: Array[TrafficCar] = []
+var _inactive: Array[TrafficCar] = []
+var _active: Array[TrafficCar] = []
+var _spawn_timer := 0.0
+var _recolor_timer := 0.0
+var _last_paint := Color(-1.0, -1.0, -1.0)
+
+
+func _ready() -> void:
+	_player = get_node_or_null(player_path) as PlayerCar
+	_road = get_node_or_null(road_path) as RoadManager
+	if _player == null:
+		push_warning("TrafficManager: player not found at %s" % str(player_path))
+	if _road == null:
+		push_warning("TrafficManager: RoadManager not found at %s" % str(road_path))
+	_rng.randomize()
+
+
+## Starts traffic for a new game with the chosen direction mode.
+## mode is Mode.ONE_WAY or Mode.TWO_WAY.
+func start(mode: int) -> void:
+	_clear_all()
+	_mode = mode
+	_running = true
+	_spawn_timer = 0.0
+	_recolor_timer = 0.0
+	_last_paint = Color(-1.0, -1.0, -1.0)
+	if _player == null:
+		return
+	_prefill()
+
+
+## Stops traffic and hides every car.
+func stop() -> void:
+	_running = false
+	_clear_all()
+
+
+func is_running() -> bool:
+	return _running
+
+
+func get_mode() -> int:
+	return _mode
+
+
+## All cars that are on the road now.
+func get_active_cars() -> Array[TrafficCar]:
+	return _active
+
+
+## Direction of a lane in the current mode: -1 toward -Z (with the player),
+## +1 toward +Z (toward the player).
+func get_lane_direction(lane: int) -> int:
+	if _mode == Mode.TWO_WAY and lane <= 1:
+		return 1
+	return -1
+
+
+## X position of the centre of a lane. Lane 0 is the left lane.
+func get_lane_center(lane: int) -> float:
+	return _road.get_lane_center(lane)
+
+
+## Number of cars the manager tries to keep on the road.
+func get_target_vehicle_count() -> int:
+	return clampi(int(round(traffic_density * float(max_vehicles))), 0, max_vehicles)
+
+
+func _physics_process(delta: float) -> void:
+	if not _running or _player == null:
+		return
+	var player_z := _player.global_position.z
+
+	# 1. Recycle cars that are far behind the player, or far ahead of them.
+	for i in range(_active.size() - 1, -1, -1):
+		var z := _active[i].position.z
+		if z > player_z + DESPAWN_BEHIND or z < player_z - DESPAWN_AHEAD:
+			_recycle(i)
+
+	# 2. Lane change decisions.
+	if lane_changes_enabled:
+		for car in _active:
+			_update_lane_change(car, delta)
+
+	# 3. Speed control (car following) and movement.
+	for car in _active:
+		car.drive(delta, _desired_speed(car))
+
+	# 4. Never let two cars in the same direction overlap.
+	_separate_traffic()
+
+	# 4b. Two cars that started far apart with the same paint can drive
+	# close later. Give the one far away in the fog a new colour.
+	_refresh_far_colors(delta, player_z)
+
+	# 5. Collisions with the player.
+	_collide_with_player()
+
+	# 6. Keep the number of cars at the configured density.
+	var target := get_target_vehicle_count()
+	while _active.size() > target:
+		_recycle(_active.size() - 1)
+	if _active.size() < target:
+		_spawn_timer += delta
+		if _spawn_timer >= SPAWN_INTERVAL:
+			_spawn_timer = 0.0
+			_spawn_far(player_z)
+	else:
+		_spawn_timer = 0.0
+
+
+## Puts cars on the road ahead when a new game starts, so traffic is there
+## from the first second. Cars are spread over the lanes and the spawn area.
+func _prefill() -> void:
+	var target := get_target_vehicle_count()
+	var player_z := _player.global_position.z
+	var lanes: Array = [0, 1, 2, 3]
+	for i in range(lanes.size() - 1, 0, -1):
+		var j := _rng.randi_range(0, i)
+		var tmp: Variant = lanes[i]
+		lanes[i] = lanes[j]
+		lanes[j] = tmp
+	for n in target:
+		var lane: int = int(lanes[n % LANE_COUNT])
+		for attempt in 12:
+			var dist := _rng.randf_range(SPAWN_AHEAD_NEAR, SPAWN_AHEAD_FAR)
+			if _spawn_at(lane, player_z - dist) != null:
+				break
+
+
+## Tries to add one car in the fog band far ahead of the player.
+func _spawn_far(player_z: float) -> void:
+	var target := get_target_vehicle_count()
+	for attempt in 3:
+		if _active.size() >= target:
+			return
+		var lane := _rng.randi_range(0, LANE_COUNT - 1)
+		var dist := _rng.randf_range(SPAWN_BAND_NEAR, SPAWN_AHEAD_FAR)
+		_spawn_at(lane, player_z - dist)
+
+
+## Spawns one car in a lane at a Z position if the lane has a free gap there.
+## Returns the car, or null when the spot is not free.
+func _spawn_at(lane: int, z: float) -> TrafficCar:
+	if _active.size() >= max_vehicles:
+		return null
+	var lane_x := get_lane_center(lane)
+	var direction := get_lane_direction(lane)
+	if not _is_spawn_gap_clear(lane_x, z, direction):
+		return null
+	var car := _acquire_car()
+	if car == null:
+		return null
+	var model_id: String = TrafficCar.MODEL_IDS[_rng.randi_range(0, TrafficCar.MODEL_IDS.size() - 1)]
+	var color := _pick_color(z)
+	car.setup(model_id, color)
+	var min_kph := minf(traffic_speed_min_kmh, traffic_speed_max_kmh)
+	var max_kph := maxf(traffic_speed_min_kmh, traffic_speed_max_kmh)
+	var cruise := clampf(_rng.randf_range(min_kph, max_kph) / 3.6, 8.0, TrafficCar.MAX_SPEED)
+	var start_speed := cruise * _rng.randf_range(0.85, 1.0)
+	car.place(lane, lane_x, z, direction, start_speed, cruise)
+	car.lane_change_cooldown = _rng.randf_range(2.5, 7.0)
+	_inactive.erase(car)
+	_active.append(car)
+	return car
+
+
+func _is_spawn_gap_clear(lane_x: float, z: float, direction: int) -> bool:
+	for car in _active:
+		if car.direction != direction:
+			continue
+		var same_lane := absf(car.position.x - lane_x) < 1.9 or absf(car.target_x - lane_x) < 1.9
+		if not same_lane:
+			continue
+		if absf(car.position.z - z) < SPAWN_MIN_GAP + car.half_length:
+			return false
+	return true
+
+
+## Picks a realistic paint colour. White, silver, grey and black are common.
+## The colour of the previous car and of cars within COLOR_NEAR_DISTANCE are
+## not repeated, so cars near each other never share the same paint.
+func _pick_color(z: float) -> Color:
+	for attempt in 24:
+		var candidate := TrafficMaterials.pick_paint(_rng)
+		if candidate.is_equal_approx(_last_paint):
+			continue
+		if _color_used_near(candidate, z):
+			continue
+		_last_paint = candidate
+		return candidate
+	# The random picks did not find a free colour. Try every palette colour.
+	for entry in TrafficMaterials.PALETTE:
+		var candidate := entry[0] as Color
+		if candidate.is_equal_approx(_last_paint):
+			continue
+		if not _color_used_near(candidate, z):
+			_last_paint = candidate
+			return candidate
+	var fallback := TrafficMaterials.pick_paint(_rng)
+	_last_paint = fallback
+	return fallback
+
+
+func _color_used_near(color: Color, z: float, skip: TrafficCar = null) -> bool:
+	for car in _active:
+		if car == skip:
+			continue
+		if absf(car.position.z - z) < COLOR_NEAR_DISTANCE and car.paint_color.is_equal_approx(color):
+			return true
+	return false
+
+
+## Recolours a car that shares its paint with a nearby car, but only when that
+## car is far away from the player (deep in the fog), so no visible car ever
+## changes colour on screen.
+func _refresh_far_colors(delta: float, player_z: float) -> void:
+	_recolor_timer -= delta
+	if _recolor_timer > 0.0:
+		return
+	_recolor_timer = 0.5
+	var count := _active.size()
+	for i in count:
+		var a := _active[i]
+		for j in range(i + 1, count):
+			var b := _active[j]
+			if a.direction != b.direction:
+				continue
+			if not a.paint_color.is_equal_approx(b.paint_color):
+				continue
+			if absf(a.position.z - b.position.z) > COLOR_NEAR_DISTANCE:
+				continue
+			var far_car := a if absf(a.position.z - player_z) >= absf(b.position.z - player_z) else b
+			if absf(far_car.position.z - player_z) < 150.0:
+				continue
+			var new_color := _pick_free_color(far_car)
+			if not new_color.is_equal_approx(far_car.paint_color):
+				far_car.setup(far_car.model_id, new_color)
+				_last_paint = new_color
+
+
+func _pick_free_color(car: TrafficCar) -> Color:
+	for attempt in 24:
+		var candidate := TrafficMaterials.pick_paint(_rng)
+		if candidate.is_equal_approx(car.paint_color) or candidate.is_equal_approx(_last_paint):
+			continue
+		if not _color_used_near(candidate, car.position.z, car):
+			return candidate
+	for entry in TrafficMaterials.PALETTE:
+		var candidate := entry[0] as Color
+		if candidate.is_equal_approx(car.paint_color) or candidate.is_equal_approx(_last_paint):
+			continue
+		if not _color_used_near(candidate, car.position.z, car):
+			return candidate
+	return car.paint_color
+
+
+func _acquire_car() -> TrafficCar:
+	if not _inactive.is_empty():
+		return _inactive.pop_back()
+	if _pool.size() >= max_vehicles:
+		return null
+	var car := TrafficCar.new()
+	car.name = "TrafficCar%d" % _pool.size()
+	car.visible = false
+	add_child(car)
+	_pool.append(car)
+	return car
+
+
+func _recycle(index: int) -> void:
+	var car := _active[index]
+	_active.remove_at(index)
+	car.deactivate()
+	_inactive.append(car)
+
+
+func _clear_all() -> void:
+	for car in _active:
+		car.deactivate()
+		_inactive.append(car)
+	_active.clear()
+
+
+## Wanted speed of a car in m/s. Slows down smoothly when another car (or the
+## player) is ahead in the same path, so the gap stays safe and no car overlaps.
+func _desired_speed(car: TrafficCar) -> float:
+	var desired := car.cruise_speed
+	var dirf := float(car.direction)
+	var look := 42.0
+	var best_gap := INF
+	var best_speed := 0.0
+
+	for other in _active:
+		if other == car or other.direction != car.direction:
+			continue
+		var dz := (other.position.z - car.position.z) * dirf
+		if dz <= 0.0 or dz > look:
+			continue
+		var lateral := minf(absf(other.position.x - car.position.x), absf(other.target_x - car.position.x))
+		if lateral > 1.55:
+			continue
+		if dz < best_gap:
+			best_gap = dz
+			best_speed = other.speed
+
+	# The player is an obstacle for cars that drive toward it, and a slower
+	# car ahead for cars that drive in the same direction.
+	var player_dz := (_player.global_position.z - car.position.z) * dirf
+	if player_dz > 0.0 and player_dz < look and absf(_player.global_position.x - car.position.x) < 1.5:
+		if player_dz < best_gap:
+			best_gap = player_dz
+			var player_vel := _player.get_planar_velocity()
+			best_speed = maxf(0.0, player_vel.y * dirf)
+
+	if best_gap < look:
+		var safe_gap := 4.5 + best_speed * 0.55
+		var allowed := best_speed + (best_gap - safe_gap) * 1.1
+		if allowed < desired:
+			desired = maxf(0.0, allowed)
+	return desired
+
+
+func _update_lane_change(car: TrafficCar, delta: float) -> void:
+	car.lane_change_cooldown -= delta
+	if car.lane_change_cooldown > 0.0:
+		return
+	car.lane_change_cooldown = _rng.randf_range(2.5, 7.0)
+	# Do not start a new change while still moving into the current lane.
+	if absf(car.target_x - car.position.x) > 0.35:
+		return
+
+	# Lanes a car may move to. In two-way traffic a car never crosses the
+	# centre line, so oncoming cars stay in the left two lanes and forward
+	# cars stay in the right two lanes.
+	var low := 0
+	var high := LANE_COUNT - 1
+	if _mode == Mode.TWO_WAY:
+		if car.lane <= 1:
+			high = 1
+		else:
+			low = 2
+	var options: Array[int] = []
+	if car.lane - 1 >= low:
+		options.append(car.lane - 1)
+	if car.lane + 1 <= high:
+		options.append(car.lane + 1)
+	if options.is_empty():
+		return
+
+	# A blocked car always looks for a faster lane. Otherwise it changes lanes
+	# now and then, like a normal driver.
+	var blocked := _is_blocked_ahead(car)
+	if options.size() == 2 and _rng.randf() < 0.5:
+		var swap := options[0]
+		options[0] = options[1]
+		options[1] = swap
+	for next_lane in options:
+		if not blocked and _rng.randf() > 0.3:
+			continue
+		if _is_lane_change_clear(car, next_lane):
+			car.change_lane(next_lane, get_lane_center(next_lane))
+			return
+
+
+func _is_blocked_ahead(car: TrafficCar) -> bool:
+	var dirf := float(car.direction)
+	for other in _active:
+		if other == car or other.direction != car.direction:
+			continue
+		var dz := (other.position.z - car.position.z) * dirf
+		if dz <= 0.0 or dz > 28.0:
+			continue
+		if absf(other.position.x - car.position.x) > 1.55:
+			continue
+		if other.speed < car.cruise_speed * 0.92:
+			return true
+	return false
+
+
+func _is_lane_change_clear(car: TrafficCar, next_lane: int) -> bool:
+	var tx := get_lane_center(next_lane)
+	var dirf := float(car.direction)
+	var ahead := LANE_CHANGE_AHEAD_BASE + car.speed * LANE_CHANGE_AHEAD_PER_SPEED
+	var behind := LANE_CHANGE_BEHIND
+
+	for other in _active:
+		if other == car or other.direction != car.direction:
+			continue
+		var lateral := minf(absf(other.position.x - tx), absf(other.target_x - tx))
+		if lateral > 1.9:
+			continue
+		var dz := (other.position.z - car.position.z) * dirf
+		if dz > -behind and dz < ahead + other.half_length:
+			return false
+
+	# Do not cut in front of the player or steer into the player's side.
+	var player_dz := (_player.global_position.z - car.position.z) * dirf
+	if absf(_player.global_position.x - tx) < 1.9 and player_dz > -behind - 2.0 and player_dz < ahead + 3.0:
+		return false
+	return true
+
+
+## Hard separation between cars that drive in the same direction. This is a
+## safety net for lane changes; normal spacing already keeps gaps open.
+func _separate_traffic() -> void:
+	var count := _active.size()
+	for i in count:
+		var a := _active[i]
+		for j in range(i + 1, count):
+			var b := _active[j]
+			if a.direction != b.direction:
+				continue
+			if absf(a.position.x - b.position.x) > (a.half_width + b.half_width) * 0.9:
+				continue
+			var dz := b.position.z - a.position.z
+			var min_dz := a.half_length + b.half_length - 0.15
+			if absf(dz) >= min_dz:
+				continue
+			var overlap := min_dz - absf(dz)
+			var dirf := float(a.direction)
+			var b_ahead := dz * dirf > 0.0
+			var front := b if b_ahead else a
+			var rear := a if b_ahead else b
+			rear.position.z -= dirf * overlap
+			rear.speed = minf(rear.speed, front.speed)
+
+
+## Oriented box collision test on the road plane (XZ).
+## Returns [hit: bool, normal: Vector2 (from box B to box A), depth: float].
+func _obb_overlap(center_a: Vector2, yaw_a: float, half_a: Vector2, center_b: Vector2, yaw_b: float, half_b: Vector2) -> Array:
+	var right_a := Vector2(cos(yaw_a), -sin(yaw_a))
+	var fwd_a := Vector2(-sin(yaw_a), -cos(yaw_a))
+	var right_b := Vector2(cos(yaw_b), -sin(yaw_b))
+	var fwd_b := Vector2(-sin(yaw_b), -cos(yaw_b))
+	var delta := center_a - center_b
+	var axes: Array[Vector2] = [right_a, fwd_a, right_b, fwd_b]
+	var min_overlap := INF
+	var best_axis := Vector2.ZERO
+	for axis in axes:
+		var radius_a := half_a.x * absf(right_a.dot(axis)) + half_a.y * absf(fwd_a.dot(axis))
+		var radius_b := half_b.x * absf(right_b.dot(axis)) + half_b.y * absf(fwd_b.dot(axis))
+		var distance := absf(delta.dot(axis))
+		var overlap := radius_a + radius_b - distance
+		if overlap <= 0.0:
+			return [false, Vector2.ZERO, 0.0]
+		if overlap < min_overlap:
+			min_overlap = overlap
+			best_axis = axis if delta.dot(axis) >= 0.0 else -axis
+	return [true, best_axis, min_overlap]
+
+
+## Collisions between the player car and the traffic cars.
+## Both cars are pushed apart and their velocities change. The push-out makes
+## it impossible for a car to pass through the player.
+func _collide_with_player() -> void:
+	var player_pos := _player.global_position
+	var player_center := Vector2(player_pos.x, player_pos.z)
+	var player_yaw := _player.rotation.y
+	var player_half := Vector2(PLAYER_HALF_WIDTH, PLAYER_HALF_LENGTH)
+	var inv_player := 1.0 / PLAYER_MASS
+
+	for car in _active:
+		# Cheap rejection before the box test.
+		if absf(car.position.x - player_pos.x) > 4.0 or absf(car.position.z - player_pos.z) > 6.5:
+			continue
+		var car_center := Vector2(car.position.x, car.position.z)
+		var car_half := Vector2(car.half_width, car.half_length)
+		var hit := _obb_overlap(player_center, player_yaw, player_half, car_center, car.rotation.y, car_half)
+		if not bool(hit[0]):
+			continue
+		var normal: Vector2 = hit[1]
+		var depth: float = hit[2]
+		var inv_car := 1.0 / car.mass
+		var total_inv := inv_player + inv_car
+
+		# Push the two cars apart in proportion to their mass.
+		var p_pos := _player.global_position
+		p_pos.x += normal.x * depth * (inv_player / total_inv)
+		p_pos.z += normal.y * depth * (inv_player / total_inv)
+		_player.global_position = p_pos
+		car.position.x = clampf(car.position.x - normal.x * depth * (inv_car / total_inv), -TrafficCar.ROAD_X_LIMIT, TrafficCar.ROAD_X_LIMIT)
+		car.position.z -= normal.y * depth * (inv_car / total_inv)
+
+		# Velocity response along the collision normal.
+		var relative_velocity := _player.get_planar_velocity() - car.get_velocity_xz()
+		var normal_speed := relative_velocity.dot(normal)
+		if normal_speed < 0.0:
+			var impulse := -(1.0 + COLLISION_RESTITUTION) * normal_speed / total_inv
+			_player.apply_collision_impulse(normal * impulse * inv_player)
+			car.apply_collision_impulse(-normal * impulse * inv_car)
+		player_center = Vector2(_player.global_position.x, _player.global_position.z)
