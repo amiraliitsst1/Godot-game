@@ -38,13 +38,13 @@ void fragment() {
 		discard;
 	}
 	// Thin streaks, mostly horizontal, like paint scraped by another car.
-	float streak_noise = noise(car_pos * vec3(6.0, 55.0, 6.0));
-	float streaks = (1.0 - smoothstep(0.02, 0.07, abs(streak_noise - 0.5)))
-		* step(0.42, noise(car_pos * 7.0));
-	float scuff = smoothstep(0.52, 0.75, noise(car_pos * 13.0));
-	float primer = smoothstep(0.62, 0.72, noise(car_pos * 23.0)) * smoothstep(0.5, 0.9, damage);
+	float streak_noise = noise(car_pos * vec3(5.0, 70.0, 5.0));
+	float streaks = (1.0 - smoothstep(0.008, 0.028, abs(streak_noise - 0.5)))
+		* step(0.52, noise(car_pos * 6.0));
+	float scuff = smoothstep(0.45, 0.95, noise(car_pos * 9.0));
+	float primer = smoothstep(0.76, 0.8, noise(car_pos * 40.0)) * smoothstep(0.65, 0.95, damage);
 
 	ALBEDO = mix(vec3(0.07, 0.07, 0.075), vec3(0.35, 0.34, 0.33), primer);
-	ALPHA = clamp(max(streaks, max(scuff * 0.7, primer)) * damage * 1.3, 0.0, 0.95);
+	ALPHA = clamp(max(streaks, max(scuff * 0.35, primer)) * damage * 1.1, 0.0, 0.95);
 	ROUGHNESS = 0.75;
 }
