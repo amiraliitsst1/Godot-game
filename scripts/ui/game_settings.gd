@@ -1,19 +1,25 @@
 class_name GameSettings
 extends RefCounted
-## Saved traffic settings (same file as the audio settings).
+## Saved gameplay settings: traffic and camera (same file as the audio settings).
 
 const SECTION := "traffic"
+const CAMERA_SECTION := "camera"
 const DEFAULT_DENSITY := 0.65
 const DEFAULT_SPEED := 87.5  # km/h, middle of the speed range
 const SPEED_SPREAD := 22.5
+const DEFAULT_CAMERA_SENSITIVITY := 1.0
+const CAMERA_MIN_SENSITIVITY := 0.3
+const CAMERA_MAX_SENSITIVITY := 2.5
+
+static var _camera_sensitivity := -1.0
 
 
 static func get_density() -> float:
-	return clampf(_read("density", DEFAULT_DENSITY), 0.0, 1.0)
+	return clampf(_read(SECTION, "density", DEFAULT_DENSITY), 0.0, 1.0)
 
 
 static func get_speed() -> float:
-	return clampf(_read("speed", DEFAULT_SPEED), 50.0, 140.0)
+	return clampf(_read(SECTION, "speed", DEFAULT_SPEED), 50.0, 140.0)
 
 
 static func save(density: float, speed: float) -> void:
@@ -24,8 +30,25 @@ static func save(density: float, speed: float) -> void:
 	config.save(AudioSettings.CONFIG_PATH)
 
 
-static func _read(key: String, fallback: float) -> float:
+## Camera touch rotation speed as a factor: 1.0 is the normal speed.
+static func get_camera_sensitivity() -> float:
+	if _camera_sensitivity < 0.0:
+		_camera_sensitivity = clampf(_read(CAMERA_SECTION, "sensitivity", DEFAULT_CAMERA_SENSITIVITY),
+				CAMERA_MIN_SENSITIVITY, CAMERA_MAX_SENSITIVITY)
+	return _camera_sensitivity
+
+
+static func set_camera_sensitivity(value: float) -> void:
+	var clamped := clampf(value, CAMERA_MIN_SENSITIVITY, CAMERA_MAX_SENSITIVITY)
+	_camera_sensitivity = clamped
+	var config := ConfigFile.new()
+	config.load(AudioSettings.CONFIG_PATH)
+	config.set_value(CAMERA_SECTION, "sensitivity", clamped)
+	config.save(AudioSettings.CONFIG_PATH)
+
+
+static func _read(section: String, key: String, fallback: float) -> float:
 	var config := ConfigFile.new()
 	if config.load(AudioSettings.CONFIG_PATH) != OK:
 		return fallback
-	return float(config.get_value(SECTION, key, fallback))
+	return float(config.get_value(section, key, fallback))

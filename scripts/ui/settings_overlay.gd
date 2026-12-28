@@ -1,7 +1,8 @@
 class_name SettingsOverlay
 extends CanvasLayer
-## Settings panel: engine volume, traffic density and traffic speed.
-## Changes apply at once and are saved between runs. Works while paused.
+## Settings panel: engine volume, traffic density, traffic speed and camera
+## sensitivity. Changes apply at once and are saved between runs.
+## Works while paused.
 
 signal closed
 signal traffic_changed
@@ -10,9 +11,11 @@ var _root: Control
 var _slider: HSlider
 var _density: HSlider
 var _speed: HSlider
+var _camera: HSlider
 var _value_label: Label
 var _density_label: Label
 var _speed_label: Label
+var _camera_label: Label
 var _syncing := false
 
 
@@ -55,10 +58,13 @@ func _build() -> void:
 	_density_label = _add_row(column, "TRAFFIC DENSITY", _density)
 	_speed = _make_slider("TrafficSpeedSlider", 50.0, 140.0, 2.5)
 	_speed_label = _add_row(column, "AVERAGE TRAFFIC SPEED", _speed)
+	_camera = _make_slider("CameraSensitivitySlider", 30.0, 250.0, 5.0)
+	_camera_label = _add_row(column, "CAMERA SENSITIVITY", _camera)
 
 	_slider.value_changed.connect(_on_volume_changed)
 	_density.value_changed.connect(_on_traffic_changed)
 	_speed.value_changed.connect(_on_traffic_changed)
+	_camera.value_changed.connect(_on_camera_changed)
 
 	var done := UiTheme.button("CloseButton", "DONE", "orange", Vector2(640, 76), "check")
 	done.pressed.connect(close)
@@ -98,6 +104,7 @@ func _sync() -> void:
 	_slider.value = AudioSettings.get_engine_volume()
 	_density.value = GameSettings.get_density() * 100.0
 	_speed.value = GameSettings.get_speed()
+	_camera.value = GameSettings.get_camera_sensitivity() * 100.0
 	_syncing = false
 	_update_labels()
 
@@ -106,6 +113,7 @@ func _update_labels() -> void:
 	_value_label.text = "%d%%" % int(round(_slider.value))
 	_density_label.text = "%d%%" % int(round(_density.value))
 	_speed_label.text = "%d km/h" % int(round(_speed.value))
+	_camera_label.text = "%d%%" % int(round(_camera.value))
 
 
 func _on_volume_changed(value: float) -> void:
@@ -120,3 +128,10 @@ func _on_traffic_changed(_value: float) -> void:
 		return
 	GameSettings.save(_density.value / 100.0, _speed.value)
 	traffic_changed.emit()
+
+
+func _on_camera_changed(_value: float) -> void:
+	_update_labels()
+	if _syncing:
+		return
+	GameSettings.set_camera_sensitivity(_camera.value / 100.0)
