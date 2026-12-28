@@ -1,26 +1,29 @@
 class_name ChaseCamera
 extends Camera3D
-## Third-person camera: follows behind the car and widens the view at speed.
-## A touch drag orbits the camera around the car (360 degrees, with a pitch
-## limit). After 10 seconds without a camera touch the camera glides back to
-## the default rear view.
+## Third-person camera: sits close behind the Dena Plus and slightly above
+## its roof, follows its heading smoothly and widens the view at speed.
 ##
-## The camera sits on a sphere around a pivot above the car, so the car stays
-## centred horizontally while the camera moves. It smooths only its heading,
-## so it never lags behind at high speed.
+## A finger drag on the free screen area orbits the camera freely around the
+## car: full 360 degrees horizontally and a limited pitch up/down. The camera
+## moves on a sphere around a pivot above the car, so the distance stays the
+## same at every angle and the car stays centred.
+##
+## After 10 seconds without a camera touch the camera glides back to the
+## default rear view. A new touch stops the return at once and gives control
+## back. Touches on the driving buttons never move the camera.
 
 ## Path to the node to follow (the player car).
 @export var target_path: NodePath
 ## Distance behind the car in metres (at the default pitch).
-@export var distance: float = 6.6
+@export var distance: float = 4.75
 ## Height above the car origin in metres (at the default pitch).
-@export var height: float = 2.55
+@export var height: float = 2.2
 ## Height of the point the camera looks at, in metres above the car origin.
-@export var look_height: float = 1.0
+@export var look_height: float = 0.95
 ## How far in front of the car the camera looks, in metres.
-@export var look_ahead: float = 4.0
+@export var look_ahead: float = 3.2
 ## Heading follow smoothing. Higher is tighter.
-@export var follow_smoothing: float = 6.0
+@export var follow_smoothing: float = 8.0
 ## Field of view at standstill in degrees.
 @export var base_fov: float = 65.0
 ## Extra field of view at top speed in degrees.
@@ -40,18 +43,26 @@ extends Camera3D
 @export var yaw_per_pixel: float = 0.0055
 @export var pitch_per_pixel: float = 0.0038
 ## Orbit smoothing rate. Higher is tighter.
-@export var orbit_smoothing: float = 14.0
+@export var orbit_smoothing: float = 16.0
 ## Auto-return speed. Higher is faster.
-@export var return_rate: float = 1.6
+@export var return_rate: float = 1.5
+## Fastest auto-return turn in radians per second.
+@export var return_max_turn: float = 2.6
 ## Lowest camera height above the road in metres.
 @export var min_height: float = 0.5
+## Node whose TouchScreenButton children block camera drags (the driving HUD).
+@export var exclude_path: NodePath
 
 const DEFAULT_ORBIT := 0.001
+const TAU_F := TAU
 
 var _target: Node3D
 var _cam_yaw: float = 0.0
 var _default_pitch: float = 0.0
+var _min_pitch: float = 0.0
 var _orbit_radius: float = 1.0
+## Unwrapped yaw offset: grows freely, so passing 180 or 360 degrees is
+## continuous and never flips direction.
 var _yaw_offset: float = 0.0
 var _yaw_target: float = 0.0
 var _pitch: float = 0.0
@@ -70,10 +81,12 @@ func _ready() -> void:
 	if _target == null:
 		push_warning("ChaseCamera: target not found at %s" % str(target_path))
 		return
-	_cam_yaw = _target.global_rotation.y
+	_cam_yaw = _target_heading()
 	var rise := height - look_height
 	_default_pitch = atan2(rise, distance)
 	_orbit_radius = sqrt(distance * distance + rise * rise)
+	# Keep the lowest pitch above the road, so the distance stays constant.
+	_min_pitch = maxf(deg_to_rad(min_pitch), asin(clampf((min_height - look_height) / _orbit_radius, -1.0, 1.0)))
 	_pitch = _default_pitch
 	_pitch_target = _default_pitch
 	_apply_transform()
@@ -86,12 +99,15 @@ func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventScreenTouch:
 		var touch := event as InputEventScreenTouch
 		if touch.pressed:
-			if _drag_index == -1:
+			if _drag_index == -1 and not _blocked(touch.position):
 				# A new touch takes control back at once, also during return.
 				_drag_index = touch.index
 				_dragging = true
 				_returning = false
 				_idle = 0.0
+				# Stop any glide or return right where the camera is now.
+				_yaw_target = _yaw_offset
+				_pitch_target = _pitch
 		elif touch.index == _drag_index:
 			_drag_index = -1
 			_dragging = false
@@ -102,36 +118,64 @@ func _unhandled_input(event: InputEvent) -> void:
 			_orbit(drag.relative)
 
 
+## True when a touch at pos must not move the camera (driving buttons, pause).
+func _blocked(pos: Vector2) -> bool:
+	if get_tree().paused:
+		return true
+	var held := get_node_or_null(exclude_path)
+	if held == null:
+		return false
+	return _hits_button(held, pos)
+
+
+func _hits_button(node: Node, pos: Vector2) -> bool:
+	for child in node.get_children():
+		if child is TouchScreenButton:
+			var button := child as TouchScreenButton
+			if button.is_visible_in_tree() and button.texture_normal != null:
+				var size := button.texture_normal.get_size() * button.scale
+				var rect := Rect2(button.position, size).grow(10.0)
+				if rect.has_point(pos):
+					return true
+		if _hits_button(child, pos):
+			return true
+	return false
+
+
 func _orbit(relative: Vector2) -> void:
 	var sensitivity := GameSettings.get_camera_sensitivity()
-	_yaw_target = wrapf(_yaw_target - relative.x * yaw_per_pixel * sensitivity, -PI, PI)
+	_yaw_target -= relative.x * yaw_per_pixel * sensitivity
 	_pitch_target = clampf(_pitch_target - relative.y * pitch_per_pixel * sensitivity,
-			deg_to_rad(min_pitch), deg_to_rad(max_pitch))
+			_min_pitch, deg_to_rad(max_pitch))
 	_idle = 0.0
 
 
 func _process(delta: float) -> void:
 	if _target == null:
 		return
-	var weight := 1.0 - exp(-follow_smoothing * delta)
-	_cam_yaw = lerp_angle(_cam_yaw, _target.global_rotation.y, weight)
+	# Smooth heading follow, based on the car's real back direction.
+	var follow := 1.0 - exp(-follow_smoothing * delta)
+	_cam_yaw += angle_difference(_cam_yaw, _target_heading()) * follow
 
 	if not _dragging:
 		if not _at_default():
 			_idle += delta
 			if _idle >= auto_return_delay:
 				_returning = true
+		else:
+			_returning = false
 		if _returning:
-			var back := 1.0 - exp(-return_rate * delta)
-			_yaw_target = lerp_angle(_yaw_target, 0.0, back)
-			_pitch_target = lerpf(_pitch_target, _default_pitch, back)
+			_return_step(delta)
 			if _at_default():
-				_yaw_target = 0.0
+				# Land exactly on the default rear view (same angle modulo 360).
+				_yaw_target = roundf(_yaw_target / TAU_F) * TAU_F
 				_pitch_target = _default_pitch
 				_returning = false
 
+	# Smooth the actual camera angle toward the drag target. Both angles are
+	# plain numbers, so a full 360 turn never jumps or reverses.
 	var orbit_weight := 1.0 - exp(-orbit_smoothing * delta)
-	_yaw_offset = lerp_angle(_yaw_offset, _yaw_target, orbit_weight)
+	_yaw_offset = lerpf(_yaw_offset, _yaw_target, orbit_weight)
 	_pitch = lerpf(_pitch, _pitch_target, orbit_weight)
 	_apply_transform()
 	_apply_shake(delta)
@@ -145,6 +189,25 @@ func _process(delta: float) -> void:
 	fov = lerpf(fov, target_fov, 1.0 - exp(-fov_smoothing * delta))
 
 
+func _return_step(delta: float) -> void:
+	var back := 1.0 - exp(-return_rate * delta)
+	# Return to the nearest copy of the rear view (0, 360, -360 ...).
+	var rest := roundf(_yaw_target / TAU_F) * TAU_F
+	var yaw_step := absf(rest - _yaw_target) * back
+	yaw_step = minf(yaw_step, return_max_turn * delta)
+	_yaw_target = move_toward(_yaw_target, rest, yaw_step)
+	_pitch_target = move_toward(_pitch_target, _default_pitch, absf(_default_pitch - _pitch_target) * back)
+
+
+func _target_heading() -> float:
+	# Back direction of the car on the road plane. Works at any car tilt.
+	var back := _target.global_basis.z
+	back.y = 0.0
+	if back.length_squared() < 0.000001:
+		return _cam_yaw
+	return atan2(back.x, back.z)
+
+
 ## True while a finger is dragging the camera.
 func is_orbiting() -> bool:
 	return _dragging
@@ -155,8 +218,13 @@ func is_returning() -> bool:
 	return _returning
 
 
-## Horizontal orbit offset from behind the car in radians (0 = default).
+## Horizontal orbit offset from behind the car in radians (-PI..PI, 0 = default).
 func get_orbit_yaw() -> float:
+	return wrapf(_yaw_offset, -PI, PI)
+
+
+## Horizontal orbit offset without wrapping.
+func get_orbit_yaw_full() -> float:
 	return _yaw_offset
 
 
@@ -176,7 +244,7 @@ func get_idle_time() -> float:
 
 
 func _at_default() -> bool:
-	return absf(angle_difference(_yaw_target, 0.0)) < DEFAULT_ORBIT \
+	return absf(_yaw_target - roundf(_yaw_target / TAU_F) * TAU_F) < DEFAULT_ORBIT \
 			and absf(_pitch_target - _default_pitch) < DEFAULT_ORBIT
 
 
@@ -217,6 +285,7 @@ func _apply_transform() -> void:
 	var back := Vector3(sin(heading), 0.0, cos(heading))
 	var offset := (back * cos(_pitch) + Vector3.UP * sin(_pitch)) * _orbit_radius
 	var pos := pivot + offset
+	# Safety net: never go below the lowest allowed height.
 	pos.y = maxf(pos.y, min_height)
 	global_position = pos
 	# Look over the car along the view direction, so the car stays centred
