@@ -1,3 +1,9 @@
 # Godot 4 cache and imported files
 .godot/
 *.tmp
+
+# Generated site output (rebuilt by tools/build_site.py)
+site-dist/
+
+# Site id for this chat
+website/.site-id
