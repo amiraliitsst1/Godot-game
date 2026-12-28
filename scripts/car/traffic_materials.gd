@@ -126,6 +126,12 @@ static func apply_to(root: Node, model_id: String, body_color: Color = WHITE_PAI
 				mesh_instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
 
+## Tuned material for one surface key of a model with the given paint colour.
+## Returns null when the key is not a known material of that model.
+static func material_for(model_id: String, key: String, body_color: Color = WHITE_PAINT) -> Material:
+	return _get_material(model_id, key, body_color)
+
+
 ## Picks a realistic paint colour. lower weight values make white, silver,
 ## grey and black more common. rng must be a RandomNumberGenerator.
 static func pick_paint(rng: RandomNumberGenerator) -> Color:

@@ -49,6 +49,10 @@ steer_right={
 
 pointing/emulate_touch_from_mouse=true
 
+[lai_keshi]
+
+show_performance=false
+
 [rendering]
 
 renderer/rendering_method="mobile"

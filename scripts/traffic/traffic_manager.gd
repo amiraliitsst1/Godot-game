@@ -27,6 +27,8 @@ enum Mode { ONE_WAY, TWO_WAY }
 @export var player_path: NodePath
 ## Path to the RoadManager. It gives the lane centres.
 @export var road_path: NodePath
+## Path to the PotholeManager. Traffic cars steer around the potholes.
+@export var potholes_path: NodePath
 
 @export_group("Traffic")
 ## 0.0 means no traffic. 1.0 fills the whole spawn area (max_vehicles cars).
@@ -75,6 +77,7 @@ var _mode: int = Mode.ONE_WAY
 var _running := false
 var _player: PlayerCar = null
 var _road: RoadManager = null
+var _potholes: PotholeManager = null
 var _rng := RandomNumberGenerator.new()
 var _pool: Array[TrafficCar] = []
 var _inactive: Array[TrafficCar] = []
@@ -87,6 +90,7 @@ var _last_paint := Color(-1.0, -1.0, -1.0)
 func _ready() -> void:
 	_player = get_node_or_null(player_path) as PlayerCar
 	_road = get_node_or_null(road_path) as RoadManager
+	_potholes = get_node_or_null(potholes_path) as PotholeManager
 	if _player == null:
 		push_warning("TrafficManager: player not found at %s" % str(player_path))
 	if _road == null:
@@ -125,7 +129,10 @@ func apply_settings(density: float, speed_kmh: float, spread_kmh: float) -> void
 	traffic_speed_max_kmh = speed_kmh + spread_kmh
 	for car in _active:
 		var kmh := _rng.randf_range(traffic_speed_min_kmh, traffic_speed_max_kmh)
-		car.cruise_speed = clampf(kmh / 3.6, 8.0, TrafficCar.MAX_SPEED)
+		var cruise := clampf(kmh / 3.6, 8.0, TrafficCar.MAX_SPEED)
+		if car.aggressive:
+			cruise = minf(cruise * TrafficCar.AGGRESSIVE_SPEED_FACTOR, TrafficCar.MAX_SPEED)
+		car.cruise_speed = cruise
 
 
 func get_mode() -> int:
@@ -171,8 +178,9 @@ func _physics_process(delta: float) -> void:
 		for car in _active:
 			_update_lane_change(car, delta)
 
-	# 3. Speed control (car following) and movement.
+	# 3. Speed control (car following), pothole steering and movement.
 	for car in _active:
+		car.avoid_offset = _pothole_avoid_offset(car)
 		car.drive(delta, _desired_speed(car))
 
 	# 4. Never let two cars in the same direction overlap.
@@ -211,11 +219,18 @@ func _prefill() -> void:
 		var tmp: Variant = lanes[i]
 		lanes[i] = lanes[j]
 		lanes[j] = tmp
+	var zamyad_spawned := false
 	for n in target:
 		var lane: int = int(lanes[n % LANE_COUNT])
 		for attempt in 12:
 			var dist := _rng.randf_range(SPAWN_AHEAD_NEAR, SPAWN_AHEAD_FAR)
-			if _spawn_at(lane, player_z - dist) != null:
+			# Make sure at least one Zamyad is on the road, so its aggressive
+			# driving is always there to see.
+			var forced := TrafficCar.AGGRESSIVE_MODEL if not zamyad_spawned else ""
+			var spawned := _spawn_at(lane, player_z - dist, forced)
+			if spawned != null:
+				if spawned.aggressive:
+					zamyad_spawned = true
 				break
 
 
@@ -232,25 +247,29 @@ func _spawn_far(player_z: float) -> void:
 
 ## Spawns one car in a lane at a Z position if the lane has a free gap there.
 ## Returns the car, or null when the spot is not free.
-func _spawn_at(lane: int, z: float) -> TrafficCar:
+func _spawn_at(lane: int, z: float, forced_model: String = "") -> TrafficCar:
 	if _active.size() >= max_vehicles:
 		return null
 	var lane_x := get_lane_center(lane)
 	var direction := get_lane_direction(lane)
 	if not _is_spawn_gap_clear(lane_x, z, direction):
 		return null
-	var car := _acquire_car()
+	var model_id := forced_model
+	if model_id == "":
+		model_id = TrafficCar.MODEL_IDS[_rng.randi_range(0, TrafficCar.MODEL_IDS.size() - 1)]
+	var car := _acquire_car(model_id)
 	if car == null:
 		return null
-	var model_id: String = TrafficCar.MODEL_IDS[_rng.randi_range(0, TrafficCar.MODEL_IDS.size() - 1)]
 	var color := _pick_color(z)
 	car.setup(model_id, color)
 	var min_kph := minf(traffic_speed_min_kmh, traffic_speed_max_kmh)
 	var max_kph := maxf(traffic_speed_min_kmh, traffic_speed_max_kmh)
 	var cruise := clampf(_rng.randf_range(min_kph, max_kph) / 3.6, 8.0, TrafficCar.MAX_SPEED)
+	if model_id == TrafficCar.AGGRESSIVE_MODEL:
+		cruise = minf(cruise * TrafficCar.AGGRESSIVE_SPEED_FACTOR, TrafficCar.MAX_SPEED)
 	var start_speed := cruise * _rng.randf_range(0.85, 1.0)
 	car.place(lane, lane_x, z, direction, start_speed, cruise)
-	car.lane_change_cooldown = _rng.randf_range(2.5, 7.0)
+	car.lane_change_cooldown = _rng.randf_range(0.5, 1.2) if car.aggressive else _rng.randf_range(2.5, 7.0)
 	_inactive.erase(car)
 	_active.append(car)
 	return car
@@ -346,7 +365,13 @@ func _pick_free_color(car: TrafficCar) -> Color:
 	return car.paint_color
 
 
-func _acquire_car() -> TrafficCar:
+## Takes a car from the pool. A recycled car that already holds the same model
+## is preferred, so the model mesh does not have to be rebuilt on spawn.
+func _acquire_car(preferred_model: String = "") -> TrafficCar:
+	if preferred_model != "":
+		for car in _inactive:
+			if car.model_id == preferred_model:
+				return car
 	if not _inactive.is_empty():
 		return _inactive.pop_back()
 	if _pool.size() >= max_vehicles:
@@ -405,18 +430,34 @@ func _desired_speed(car: TrafficCar) -> float:
 			best_speed = maxf(0.0, player_vel.y * dirf)
 
 	if best_gap < look:
-		var safe_gap := 4.5 + best_speed * 0.55
+		# The aggressive Zamyad tailgates: it keeps a much shorter gap.
+		var safe_gap := (2.5 + best_speed * 0.2) if car.aggressive else (4.5 + best_speed * 0.55)
 		var allowed := best_speed + (best_gap - safe_gap) * 1.1
 		if allowed < desired:
 			desired = maxf(0.0, allowed)
 	return desired
 
 
+func _next_lane_cooldown(car: TrafficCar) -> float:
+	if car.aggressive:
+		return _rng.randf_range(0.9, 2.4)
+	return _rng.randf_range(2.5, 7.0)
+
+
 func _update_lane_change(car: TrafficCar, delta: float) -> void:
+	var aggressive := car.aggressive
+	# A pothole ahead in the current lane makes the car look for another lane
+	# at once, also during the normal cooldown.
+	var pothole_ahead := _pothole_in_path(car, car.target_x, 14.0 + car.speed * 1.7, -0.5)
+	# The aggressive Zamyad swerves out at the last moment when it is about to
+	# run into a slower player ahead in its lane.
+	var player_urgent := false
+	if aggressive and car.direction == -1:
+		var pd := (_player.global_position.z - car.position.z) * float(car.direction)
+		player_urgent = pd > 0.0 and pd < 30.0 and absf(_player.global_position.x - car.target_x) < 1.8
 	car.lane_change_cooldown -= delta
-	if car.lane_change_cooldown > 0.0:
+	if car.lane_change_cooldown > 0.0 and not pothole_ahead and not player_urgent:
 		return
-	car.lane_change_cooldown = _rng.randf_range(2.5, 7.0)
 	# Do not start a new change while still moving into the current lane.
 	if absf(car.target_x - car.position.x) > 0.35:
 		return
@@ -439,41 +480,91 @@ func _update_lane_change(car: TrafficCar, delta: float) -> void:
 	if options.is_empty():
 		return
 
-	# A blocked car always looks for a faster lane. Otherwise it changes lanes
-	# now and then, like a normal driver.
-	var blocked := _is_blocked_ahead(car)
-	if options.size() == 2 and _rng.randf() < 0.5:
-		var swap := options[0]
-		options[0] = options[1]
-		options[1] = swap
+	# A blocked car always looks for a faster lane. The aggressive Zamyad also
+	# hunts down the player from behind to pass and cut in.
+	var blocked := _is_blocked_ahead(car) or pothole_ahead or player_urgent
+	# After passing the player the Zamyad cuts back into the player's lane.
+	var cutting_in := aggressive and _player_behind(car, 45.0) \
+			and absf(_player.global_position.x - car.target_x) > 1.5
+	var seeking := aggressive and (_player_ahead(car, 90.0) or cutting_in)
+	if not blocked and not seeking and _rng.randf() > 0.3:
+		car.lane_change_cooldown = _next_lane_cooldown(car)
+		return
+	if options.size() == 2:
+		if aggressive:
+			# Prefer the lane nearer to the player.
+			var player_x := _player.global_position.x
+			if absf(get_lane_center(options[1]) - player_x) < absf(get_lane_center(options[0]) - player_x):
+				var swap := options[0]
+				options[0] = options[1]
+				options[1] = swap
+		elif _rng.randf() < 0.5:
+			var shuffle := options[0]
+			options[0] = options[1]
+			options[1] = shuffle
 	for next_lane in options:
-		if not blocked and _rng.randf() > 0.3:
-			continue
 		if _is_lane_change_clear(car, next_lane):
 			car.change_lane(next_lane, get_lane_center(next_lane))
+			car.lane_change_cooldown = _next_lane_cooldown(car)
 			return
+	if pothole_ahead or player_urgent:
+		# Try again soon while the hazard is still ahead.
+		car.lane_change_cooldown = 0.25
+	else:
+		car.lane_change_cooldown = _next_lane_cooldown(car)
+
+
+## True when the player is ahead of the car in the same travel direction.
+func _player_ahead(car: TrafficCar, distance: float) -> bool:
+	if car.direction != -1:
+		return false
+	var dz := (_player.global_position.z - car.position.z) * float(car.direction)
+	return dz > 0.0 and dz <= distance
+
+
+## True when the player is behind the car in the same travel direction.
+func _player_behind(car: TrafficCar, distance: float) -> bool:
+	if car.direction != -1:
+		return false
+	var dz := (_player.global_position.z - car.position.z) * float(car.direction)
+	return dz < 0.0 and -dz <= distance
 
 
 func _is_blocked_ahead(car: TrafficCar) -> bool:
 	var dirf := float(car.direction)
+	var range := 40.0 if car.aggressive else 28.0
+	var slow_ratio := 0.98 if car.aggressive else 0.92
 	for other in _active:
 		if other == car or other.direction != car.direction:
 			continue
 		var dz := (other.position.z - car.position.z) * dirf
-		if dz <= 0.0 or dz > 28.0:
+		if dz <= 0.0 or dz > range:
 			continue
 		if absf(other.position.x - car.position.x) > 1.55:
 			continue
-		if other.speed < car.cruise_speed * 0.92:
+		if other.speed < car.cruise_speed * slow_ratio:
 			return true
+	# The aggressive Zamyad also treats a slower player ahead as a car to pass.
+	if car.aggressive and car.direction == -1:
+		var player_dz := (_player.global_position.z - car.position.z) * dirf
+		if player_dz > 0.0 and player_dz < 50.0 and absf(_player.global_position.x - car.target_x) < 1.8:
+			var player_speed := maxf(0.0, _player.get_planar_velocity().y * dirf)
+			if player_speed < car.cruise_speed * 0.98:
+				return true
 	return false
 
 
 func _is_lane_change_clear(car: TrafficCar, next_lane: int) -> bool:
 	var tx := get_lane_center(next_lane)
 	var dirf := float(car.direction)
-	var ahead := LANE_CHANGE_AHEAD_BASE + car.speed * LANE_CHANGE_AHEAD_PER_SPEED
-	var behind := LANE_CHANGE_BEHIND
+	var aggressive := car.aggressive
+	# The Zamyad accepts much smaller gaps, so it cuts in close.
+	var ahead := (8.0 + car.speed * 0.22) if aggressive else (LANE_CHANGE_AHEAD_BASE + car.speed * LANE_CHANGE_AHEAD_PER_SPEED)
+	var behind := 7.0 if aggressive else LANE_CHANGE_BEHIND
+
+	# Never move into a lane with a pothole right there.
+	if _pothole_in_path(car, tx, 16.0 + car.speed * 1.7, -behind):
+		return false
 
 	for other in _active:
 		if other == car or other.direction != car.direction:
@@ -487,9 +578,66 @@ func _is_lane_change_clear(car: TrafficCar, next_lane: int) -> bool:
 
 	# Do not cut in front of the player or steer into the player's side.
 	var player_dz := (_player.global_position.z - car.position.z) * dirf
-	if absf(_player.global_position.x - tx) < 1.9 and player_dz > -behind - 2.0 and player_dz < ahead + 3.0:
+	var player_behind := (7.0 if aggressive else behind + 2.0)
+	var player_ahead := (7.5 if aggressive else ahead + 3.0)
+	if absf(_player.global_position.x - tx) < 1.9 and player_dz > -player_behind and player_dz < player_ahead:
 		return false
 	return true
+
+
+## Potholes that are on the road now.
+func _active_potholes() -> Array[MeshInstance3D]:
+	if _potholes == null:
+		return []
+	return _potholes.get_active_potholes()
+
+
+## True when a pothole is in the path (path_x) between min_ahead and
+## look_ahead metres from the car centre, along its travel direction.
+func _pothole_in_path(car: TrafficCar, path_x: float, look_ahead: float, min_ahead: float) -> bool:
+	var dirf := float(car.direction)
+	for hole in _active_potholes():
+		var half_z := float(hole.get_meta("half_z", 0.7))
+		var dz := (hole.position.z - car.position.z) * dirf
+		if dz - half_z > look_ahead or dz + half_z < min_ahead:
+			continue
+		var half_x := float(hole.get_meta("half_x", 0.6))
+		if absf(hole.position.x - path_x) < car.half_width + half_x + 0.25:
+			return true
+	return false
+
+
+## Sideways offset from the lane centre to steer around a pothole inside the
+## lane. When the hole is too wide for a small shift the lane change handler
+## moves the car to another lane instead.
+func _pothole_avoid_offset(car: TrafficCar) -> float:
+	var dirf := float(car.direction)
+	var look := 8.0 + car.speed * 1.0 + car.half_length
+	var lane_x := car.target_x
+	var best_offset := 0.0
+	var best_ahead := INF
+	for hole in _active_potholes():
+		var half_z := float(hole.get_meta("half_z", 0.7))
+		var dz := (hole.position.z - car.position.z) * dirf
+		if dz - half_z > look or dz + half_z < -car.half_length:
+			continue
+		var half_x := float(hole.get_meta("half_x", 0.6))
+		var clearance := car.half_width + half_x + 0.22
+		if absf(hole.position.x - lane_x) >= clearance:
+			continue
+		var chosen := INF
+		for candidate_x in [hole.position.x - clearance, hole.position.x + clearance]:
+			var shift: float = candidate_x - lane_x
+			if absf(shift) > 1.35:
+				continue
+			if absf(lane_x + shift) > TrafficCar.ROAD_X_LIMIT - car.half_width * 0.5:
+				continue
+			if absf(shift) < absf(chosen):
+				chosen = shift
+		if chosen < INF and dz < best_ahead:
+			best_ahead = dz
+			best_offset = chosen
+	return best_offset
 
 
 ## Hard separation between cars that drive in the same direction. This is a

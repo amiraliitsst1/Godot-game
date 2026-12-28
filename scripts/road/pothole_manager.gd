@@ -105,6 +105,12 @@ func _physics_process(_delta: float) -> void:
 	_check_wheels()
 
 
+## Potholes that are on the road now. Traffic reads their position and size
+## from the metadata (half_x, half_z) to steer around them.
+func get_active_potholes() -> Array[MeshInstance3D]:
+	return _active
+
+
 func _fill() -> void:
 	var horizon := _player.global_position.z - spawn_ahead
 	while _next_z > horizon:
@@ -133,6 +139,8 @@ func _place(x: float, z: float, size: float) -> void:
 	hole.transform = Transform3D(hole_basis, Vector3(x, 0.012, z))
 	hole.material_override = _materials[_rng.randi_range(0, _materials.size() - 1)]
 	hole.set_meta("depth", depth)
+	hole.set_meta("half_x", half_x)
+	hole.set_meta("half_z", half_z)
 	hole.set_meta("grow", HALF_TYRE_WIDTH / minf(half_x, half_z))
 	hole.set_meta("touching", 0)
 	hole.visible = true

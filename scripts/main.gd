@@ -11,6 +11,9 @@ extends Node3D
 @onready var _menu: TrafficMenu = $TrafficMenu
 @onready var _settings: SettingsOverlay = $SettingsOverlay
 
+const PERF_SETTING := "lai_keshi/show_performance"
+const PerformanceOverlayScript := preload("res://scripts/ui/performance_overlay.gd")
+
 var _pause_menu: PauseMenu
 var _in_game := false
 
@@ -33,7 +36,18 @@ func _ready() -> void:
 	_settings.closed.connect(_on_settings_closed)
 	_settings.traffic_changed.connect(_apply_traffic_settings)
 	_apply_traffic_settings()
+	if _performance_overlay_enabled():
+		var overlay: CanvasLayer = PerformanceOverlayScript.new()
+		overlay.name = "PerformanceOverlay"
+		add_child(overlay)
 	_menu.open()
+
+
+## On-device frame measurement: enable the project setting or pass -- --perf.
+func _performance_overlay_enabled() -> bool:
+	if OS.get_cmdline_user_args().has("--perf") or OS.get_cmdline_args().has("--perf"):
+		return true
+	return bool(ProjectSettings.get_setting(PERF_SETTING, false))
 
 
 func _apply_traffic_settings() -> void:
