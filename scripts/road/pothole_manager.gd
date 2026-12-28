@@ -31,14 +31,14 @@ const MAX_DEPTH := 0.11
 @export var player_path: NodePath
 @export var camera_path: NodePath
 ## Distance between potholes along the road in metres (random in this range).
-@export var min_spacing: float = 14.0
-@export var max_spacing: float = 40.0
+@export var min_spacing: float = 150.0
+@export var max_spacing: float = 250.0
 ## Chance that a smaller second hole appears close to a new one.
-@export_range(0.0, 1.0, 0.05) var cluster_chance: float = 0.25
+@export_range(0.0, 1.0, 0.05) var cluster_chance: float = 0.0
 ## New potholes appear this far ahead, where the fog hides them.
 @export var spawn_ahead: float = 280.0
 ## Nothing is placed closer than this when the game starts.
-@export var safe_start_distance: float = 40.0
+@export var safe_start_distance: float = 120.0
 @export var pool_size: int = 32
 ## Asphalt half width; holes stay completely inside it.
 @export var road_half_width: float = 8.0
