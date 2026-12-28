@@ -53,6 +53,7 @@ var cruise_speed := 0.0
 var target_x := 0.0
 var lane_change_cooldown := 0.0
 var yaw_kick := 0.0
+var crash_cooldown := 0.0
 
 var _model_node: Node3D = null
 var _applied_color := Color(-1.0, -1.0, -1.0)
@@ -105,6 +106,7 @@ func place(p_lane: int, lane_x: float, z: float, p_direction: int, p_speed: floa
 	speed = p_speed
 	cruise_speed = p_cruise
 	yaw_kick = 0.0
+	crash_cooldown = 0.0
 	rotation.y = 0.0 if direction < 0 else PI
 
 

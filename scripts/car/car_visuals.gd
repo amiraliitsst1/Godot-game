@@ -17,6 +17,7 @@ var _roll_angle: float = 0.0
 var _front_wheels: Array[Node3D] = []
 var _rear_wheels: Array[Node3D] = []
 var _suspension: CarSuspension
+var _damage: CarDamage
 
 
 func _ready() -> void:
@@ -30,6 +31,9 @@ func _ready() -> void:
 	all_wheels.append_array(_front_wheels)
 	all_wheels.append_array(_rear_wheels)
 	_suspension.setup(self, all_wheels)
+	if _suspension.get_body() != null:
+		_damage = CarDamage.new()
+		_damage.setup(self, _suspension.get_body())
 
 
 func _resolve(paths: Array) -> Array[Node3D]:
@@ -52,6 +56,16 @@ func update_wheels(speed: float, steer_angle: float, delta: float) -> void:
 		wheel.rotation = Vector3(_roll_angle, 0.0, 0.0)
 	if _suspension != null:
 		_suspension.update(delta)
+	if _damage != null:
+		_damage.process()
+
+
+## A crash: dents and scratches the body and jolts it. See CarDamage.add_impact.
+func crash(contact: Vector2, push: Vector3, severity: float) -> void:
+	if _damage != null:
+		_damage.add_impact(contact, push, severity)
+	if _suspension != null:
+		_suspension.jolt(push, severity)
 
 
 ## A wheel hit a pothole. front and left tell which wheel, strength is 0..1.

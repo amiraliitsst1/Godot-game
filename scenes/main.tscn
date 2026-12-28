@@ -1,4 +1,4 @@
-[gd_scene load_steps=25 format=3]
+[gd_scene load_steps=26 format=3]
 
 [ext_resource type="Script" path="res://scripts/road/road_manager.gd" id="1_road"]
 [ext_resource type="PackedScene" path="res://scenes/player_car.tscn" id="2_car"]
@@ -19,6 +19,7 @@
 [ext_resource type="Script" path="res://scripts/ui/traffic_menu.gd" id="17_menu"]
 [ext_resource type="Script" path="res://scripts/ui/settings_overlay.gd" id="18_settings"]
 [ext_resource type="Script" path="res://scripts/road/pothole_manager.gd" id="19_potholes"]
+[ext_resource type="Script" path="res://scripts/car/crash_feedback.gd" id="20_crash"]
 
 [sub_resource type="ProceduralSkyMaterial" id="SkyMaterial_1"]
 sky_top_color = Color(0.24, 0.48, 0.84, 1)
@@ -106,6 +107,12 @@ target_path = NodePath("../PlayerCar")
 script = ExtResource("16_traffic")
 player_path = NodePath("../PlayerCar")
 road_path = NodePath("../RoadManager")
+
+[node name="CrashFeedback" type="Node" parent="."]
+script = ExtResource("20_crash")
+traffic_path = NodePath("../TrafficManager")
+player_path = NodePath("../PlayerCar")
+camera_path = NodePath("../ChaseCamera")
 
 [node name="HUD" type="CanvasLayer" parent="."]
 visible = false

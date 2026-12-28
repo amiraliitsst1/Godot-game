@@ -16,6 +16,10 @@ extends Node3D
 ##
 ## Spawning, speed and density are configured by the exported properties.
 
+## The player hit a traffic car. contact and push are in PlayerCar space
+## (x + right, y + back), contact normalised to -1..1. severity is 0..1.
+signal player_crashed(contact: Vector2, push: Vector2, severity: float)
+
 enum Mode { ONE_WAY, TWO_WAY }
 
 @export_group("Scene")
@@ -59,6 +63,13 @@ const PLAYER_MASS := 1350.0
 const PLAYER_HALF_WIDTH := 0.92
 const PLAYER_HALF_LENGTH := 2.2
 const COLLISION_RESTITUTION := 0.25
+## Closing speed in m/s where damage starts and where it is at its worst.
+const CRASH_MIN_SPEED := 1.0
+const CRASH_MAX_SPEED := 20.0
+## Share of the sliding speed that counts in a side scrape.
+const CRASH_SCRAPE_FACTOR := 0.12
+## One car cannot damage the player again within this time (seconds).
+const CRASH_COOLDOWN := 0.6
 
 var _mode: int = Mode.ONE_WAY
 var _running := false
@@ -162,6 +173,8 @@ func _physics_process(delta: float) -> void:
 	_refresh_far_colors(delta, player_z)
 
 	# 5. Collisions with the player.
+	for car in _active:
+		car.crash_cooldown = maxf(car.crash_cooldown - delta, 0.0)
 	_collide_with_player()
 
 	# 6. Keep the number of cars at the configured density.
@@ -518,6 +531,32 @@ func _obb_overlap(center_a: Vector2, yaw_a: float, half_a: Vector2, center_b: Ve
 	return [true, best_axis, min_overlap]
 
 
+## Works out where and how hard the player was hit and reports it.
+func _report_crash(car: TrafficCar, normal: Vector2, impact_speed: float) -> void:
+	if impact_speed < CRASH_MIN_SPEED:
+		return
+	var yaw := _player.rotation.y
+	var right := Vector2(cos(yaw), -sin(yaw))
+	var back := Vector2(sin(yaw), cos(yaw))
+	var offset := Vector2(car.position.x - _player.global_position.x, car.position.z - _player.global_position.z)
+	var other := Vector2(offset.dot(right), offset.dot(back))
+	var push := Vector2(normal.dot(right), normal.dot(back))
+
+	# The middle of the stretch where both cars overlap, moved to the hit side.
+	var x := (maxf(-PLAYER_HALF_WIDTH, other.x - car.half_width) + minf(PLAYER_HALF_WIDTH, other.x + car.half_width)) * 0.5
+	var z := (maxf(-PLAYER_HALF_LENGTH, other.y - car.half_length) + minf(PLAYER_HALF_LENGTH, other.y + car.half_length)) * 0.5
+	var contact := Vector2(x / PLAYER_HALF_WIDTH, z / PLAYER_HALF_LENGTH)
+	if absf(push.x) > absf(push.y):
+		contact.x = -signf(push.x)
+	else:
+		contact.y = -signf(push.y)
+	contact = contact.clamp(-Vector2.ONE, Vector2.ONE)
+
+	car.crash_cooldown = CRASH_COOLDOWN
+	var severity := clampf((impact_speed - CRASH_MIN_SPEED) / (CRASH_MAX_SPEED - CRASH_MIN_SPEED), 0.05, 1.0)
+	player_crashed.emit(contact, push, severity)
+
+
 ## Collisions between the player car and the traffic cars.
 ## Both cars are pushed apart and their velocities change. The push-out makes
 ## it impossible for a car to pass through the player.
@@ -557,6 +596,9 @@ func _collide_with_player() -> void:
 		var relative_velocity := _player.get_planar_velocity() - car.get_velocity_xz()
 		var normal_speed := relative_velocity.dot(normal)
 		if normal_speed < 0.0:
+			if car.crash_cooldown <= 0.0:
+				var sliding := (relative_velocity - normal * normal_speed).length()
+				_report_crash(car, normal, -normal_speed + sliding * CRASH_SCRAPE_FACTOR)
 			var impulse := -(1.0 + COLLISION_RESTITUTION) * normal_speed / total_inv
 			_player.apply_collision_impulse(normal * impulse * inv_player)
 			car.apply_collision_impulse(-normal * impulse * inv_car)

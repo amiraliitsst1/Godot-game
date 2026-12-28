@@ -29,6 +29,7 @@ var _target: Node3D
 var _cam_yaw: float = 0.0
 var _shake: float = 0.0
 var _shake_time: float = 0.0
+var _crash_shake: float = 0.0
 
 
 func _ready() -> void:
@@ -48,6 +49,7 @@ func _process(delta: float) -> void:
 	_cam_yaw = lerp_angle(_cam_yaw, _target.global_rotation.y, weight)
 	_apply_transform()
 	_apply_shake(delta)
+	_apply_crash_shake(delta)
 
 	var speed := 0.0
 	if _target.has_method("get_forward_speed"):
@@ -69,6 +71,23 @@ func _apply_shake(delta: float) -> void:
 	_shake_time += delta
 	global_position += Vector3(sin(_shake_time * 71.0) * 0.012, sin(_shake_time * 93.0) * 0.03, 0.0) * _shake
 	_shake *= exp(-9.0 * delta)
+
+
+## Stronger, slower shake for crashes. severity is 0..1.
+func add_crash_shake(severity: float) -> void:
+	_crash_shake = maxf(_crash_shake, clampf(0.25 + severity * 0.75, 0.0, 1.0))
+
+
+func _apply_crash_shake(delta: float) -> void:
+	if _crash_shake <= 0.001:
+		_crash_shake = 0.0
+		return
+	_shake_time += delta
+	var side := global_basis.x * sin(_shake_time * 47.0) * 0.16
+	var up := global_basis.y * sin(_shake_time * 61.0 + 1.3) * 0.11
+	global_position += (side + up) * _crash_shake * _crash_shake
+	rotate_object_local(Vector3.FORWARD, sin(_shake_time * 39.0) * 0.018 * _crash_shake)
+	_crash_shake *= exp(-5.0 * delta)
 
 
 func _apply_transform() -> void:

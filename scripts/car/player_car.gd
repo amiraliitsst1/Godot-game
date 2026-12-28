@@ -57,6 +57,8 @@ var _velocity: Vector2 = Vector2.ZERO
 var _yaw: float = 0.0
 var _steer: float = 0.0
 var _forward_speed: float = 0.0
+## Heading change from a crash that is still to be applied (radians).
+var _crash_turn: float = 0.0
 
 
 func _ready() -> void:
@@ -79,6 +81,9 @@ func _physics_process(delta: float) -> void:
 	_update_steering(steer_input, delta)
 	var yaw_rate := _forward_speed * tan(_steer) / wheel_base
 	_yaw -= yaw_rate * delta
+	var turn := _crash_turn * (1.0 - exp(-6.0 * delta))
+	_yaw += turn
+	_crash_turn -= turn
 	_guide_along_edge(_velocity.dot(Vector2(-sin(_yaw), -cos(_yaw))), delta)
 
 	var forward := Vector2(-sin(_yaw), -cos(_yaw))
@@ -158,6 +163,15 @@ func apply_road_bump(strength: float, side: float) -> void:
 	_velocity *= 1.0 - 0.015 * s
 	if absf(_forward_speed) > 3.0:
 		_yaw -= side * 0.003 * s
+
+
+## Swerve after a crash. A hit away from the middle of the car turns it more.
+## The change is small and fades quickly, so the player keeps control.
+func apply_crash_deflection(contact: Vector2, push: Vector2, severity: float) -> void:
+	var arm := Vector2(contact.x * BODY_HALF_WIDTH, contact.y * BODY_HALF_LENGTH)
+	var torque := arm.y * push.x - arm.x * push.y
+	var turn := clampf(torque / 1.5, -1.0, 1.0) * 0.07 - push.x * 0.02
+	_crash_turn = clampf(_crash_turn + turn * severity, -0.1, 0.1)
 
 
 ## The car visuals, used by the pothole system to drive the suspension.
