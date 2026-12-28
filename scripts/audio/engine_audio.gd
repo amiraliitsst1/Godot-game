@@ -35,9 +35,9 @@ const LIMITER_MIN_THROTTLE := 0.8
 const MAX_REVERSE_SPEED := 9.0
 
 ## Speed in m/s at REDLINE_RPM for each forward gear (index 1..5).
-## 5th gear reaches the limiter at about 208 km/h; the car's own top speed
-## stays 216 km/h, so the limiter is heard at the very top of 5th gear.
-const GEAR_TOP_SPEED := [0.0, 13.5, 24.5, 37.0, 49.0, 61.5]
+## 5th gear reaches the limiter at about 248 km/h, just under the car's top
+## speed of 252 km/h, so the limiter is heard at the very top of 5th gear.
+const GEAR_TOP_SPEED := [0.0, 17.0, 31.0, 45.0, 59.0, 73.5]
 
 ## Reference engine speed (rpm) of each sample at pitch_scale 1.0.
 ## They match the firing frequency of the recording windows (f0 * 30).
