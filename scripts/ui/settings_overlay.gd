@@ -6,6 +6,7 @@ extends CanvasLayer
 
 signal closed
 signal traffic_changed
+signal road_changed
 
 var _root: Control
 var _slider: HSlider
@@ -16,6 +17,7 @@ var _value_label: Label
 var _density_label: Label
 var _speed_label: Label
 var _camera_label: Label
+var _road_button: Button
 var _syncing := false
 
 
@@ -66,9 +68,15 @@ func _build() -> void:
 	_speed.value_changed.connect(_on_traffic_changed)
 	_camera.value_changed.connect(_on_camera_changed)
 
-	var done := UiTheme.button("CloseButton", "DONE", "orange", Vector2(640, 76), "check")
+	var buttons := HBoxContainer.new()
+	buttons.add_theme_constant_override("separation", 20)
+	column.add_child(buttons)
+	_road_button = UiTheme.button("RoadSurfaceButton", "", "blue", Vector2(310, 76))
+	_road_button.pressed.connect(_on_road_pressed)
+	buttons.add_child(_road_button)
+	var done := UiTheme.button("CloseButton", "DONE", "orange", Vector2(310, 76), "check")
 	done.pressed.connect(close)
-	column.add_child(done)
+	buttons.add_child(done)
 
 
 func _make_slider(node_name: String, low: float, high: float, step: float) -> HSlider:
@@ -114,6 +122,7 @@ func _update_labels() -> void:
 	_density_label.text = "%d%%" % int(round(_density.value))
 	_speed_label.text = "%d km/h" % int(round(_speed.value))
 	_camera_label.text = "%d%%" % int(round(_camera.value))
+	_road_button.text = "ROAD: WET" if GameSettings.is_wet_road() else "ROAD: DRY"
 
 
 func _on_volume_changed(value: float) -> void:
@@ -135,3 +144,9 @@ func _on_camera_changed(_value: float) -> void:
 	if _syncing:
 		return
 	GameSettings.set_camera_sensitivity(_camera.value / 100.0)
+
+
+func _on_road_pressed() -> void:
+	GameSettings.set_wet_road(not GameSettings.is_wet_road())
+	_update_labels()
+	road_changed.emit()

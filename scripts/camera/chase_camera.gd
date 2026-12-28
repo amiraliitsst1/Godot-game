@@ -52,6 +52,9 @@ extends Camera3D
 @export var min_height: float = 0.5
 ## Node whose TouchScreenButton children block camera drags (the driving HUD).
 @export var exclude_path: NodePath
+@export_group("Acceleration")
+## Metres the camera falls back or closes in per m/s^2 of the car.
+@export var accel_shift: float = 0.04
 
 const DEFAULT_ORBIT := 0.001
 const TAU_F := TAU
@@ -74,6 +77,7 @@ var _idle: float = 0.0
 var _shake: float = 0.0
 var _shake_time: float = 0.0
 var _crash_shake: float = 0.0
+var _accel_offset: float = 0.0
 
 
 func _ready() -> void:
@@ -177,6 +181,10 @@ func _process(delta: float) -> void:
 	var orbit_weight := 1.0 - exp(-orbit_smoothing * delta)
 	_yaw_offset = lerpf(_yaw_offset, _yaw_target, orbit_weight)
 	_pitch = lerpf(_pitch, _pitch_target, orbit_weight)
+	var pull := 0.0
+	if _target.has_method("get_long_accel"):
+		pull = clampf(float(_target.call("get_long_accel")) * accel_shift, -0.35, 0.2)
+	_accel_offset = lerpf(_accel_offset, pull, 1.0 - exp(-4.0 * delta))
 	_apply_transform()
 	_apply_shake(delta)
 	_apply_crash_shake(delta)
@@ -283,7 +291,7 @@ func _apply_transform() -> void:
 	var pivot := _target.global_position + Vector3(0.0, look_height, 0.0)
 	var heading := _cam_yaw + _yaw_offset
 	var back := Vector3(sin(heading), 0.0, cos(heading))
-	var offset := (back * cos(_pitch) + Vector3.UP * sin(_pitch)) * _orbit_radius
+	var offset := (back * cos(_pitch) + Vector3.UP * sin(_pitch)) * (_orbit_radius + _accel_offset)
 	var pos := pivot + offset
 	# Safety net: never go below the lowest allowed height.
 	pos.y = maxf(pos.y, min_height)

@@ -12,6 +12,21 @@ const CAMERA_MIN_SENSITIVITY := 0.3
 const CAMERA_MAX_SENSITIVITY := 2.5
 
 static var _camera_sensitivity := -1.0
+static var _wet_road := -1
+
+
+static func is_wet_road() -> bool:
+	if _wet_road < 0:
+		_wet_road = 1 if _read("road", "wet", 0.0) > 0.5 else 0
+	return _wet_road == 1
+
+
+static func set_wet_road(wet: bool) -> void:
+	_wet_road = 1 if wet else 0
+	var config := ConfigFile.new()
+	config.load(AudioSettings.CONFIG_PATH)
+	config.set_value("road", "wet", 1.0 if wet else 0.0)
+	config.save(AudioSettings.CONFIG_PATH)
 
 
 static func get_density() -> float:

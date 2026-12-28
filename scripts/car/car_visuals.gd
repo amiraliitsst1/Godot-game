@@ -60,6 +60,12 @@ func update_wheels(speed: float, steer_angle: float, delta: float) -> void:
 		_damage.process()
 
 
+## Forces on the body for squat, dive, roll and engine tremble.
+func set_body_load(long_accel: float, lat_accel: float, rpm: float) -> void:
+	if _suspension != null:
+		_suspension.set_load(long_accel, lat_accel, rpm)
+
+
 ## Total body damage 0..1.
 func get_damage() -> float:
 	return _damage.get_total() if _damage != null else 0.0
