@@ -27,6 +27,8 @@ extends Camera3D
 
 var _target: Node3D
 var _cam_yaw: float = 0.0
+var _shake: float = 0.0
+var _shake_time: float = 0.0
 
 
 func _ready() -> void:
@@ -45,6 +47,7 @@ func _process(delta: float) -> void:
 	var weight := 1.0 - exp(-follow_smoothing * delta)
 	_cam_yaw = lerp_angle(_cam_yaw, _target.global_rotation.y, weight)
 	_apply_transform()
+	_apply_shake(delta)
 
 	var speed := 0.0
 	if _target.has_method("get_forward_speed"):
@@ -52,6 +55,20 @@ func _process(delta: float) -> void:
 	var ratio := clampf(speed / reference_speed, 0.0, 1.0)
 	var target_fov := base_fov + speed_fov * ratio
 	fov = lerpf(fov, target_fov, 1.0 - exp(-fov_smoothing * delta))
+
+
+## Short camera shake for road impacts. strength is 0..1.
+func add_shake(strength: float) -> void:
+	_shake = maxf(_shake, clampf(strength, 0.0, 1.0))
+
+
+func _apply_shake(delta: float) -> void:
+	if _shake <= 0.001:
+		_shake = 0.0
+		return
+	_shake_time += delta
+	global_position += Vector3(sin(_shake_time * 71.0) * 0.012, sin(_shake_time * 93.0) * 0.03, 0.0) * _shake
+	_shake *= exp(-9.0 * delta)
 
 
 func _apply_transform() -> void:

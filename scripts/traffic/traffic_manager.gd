@@ -547,7 +547,10 @@ func _collide_with_player() -> void:
 		p_pos.x += normal.x * depth * (inv_player / total_inv)
 		p_pos.z += normal.y * depth * (inv_player / total_inv)
 		_player.global_position = p_pos
-		car.position.x = clampf(car.position.x - normal.x * depth * (inv_car / total_inv), -TrafficCar.ROAD_X_LIMIT, TrafficCar.ROAD_X_LIMIT)
+		# The player cannot leave the asphalt, so the traffic car takes the part
+		# of the push that the road edge refused.
+		var refused := _player.clamp_to_road()
+		car.position.x = clampf(car.position.x - normal.x * depth * (inv_car / total_inv) + refused, -TrafficCar.ROAD_X_LIMIT, TrafficCar.ROAD_X_LIMIT)
 		car.position.z -= normal.y * depth * (inv_car / total_inv)
 
 		# Velocity response along the collision normal.
