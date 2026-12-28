@@ -59,6 +59,18 @@ func hit(front: bool, left: bool, strength: float) -> void:
 			_wheel_speed[i] -= 2.0 * s
 
 
+func get_body() -> Node3D:
+	return _body
+
+
+## Body shake from a crash. push is the force direction in model space.
+func jolt(push: Vector3, strength: float) -> void:
+	var s := clampf(strength, 0.0, 1.0)
+	_vel.x -= 0.6 * s
+	_vel.y -= push.z * 0.8 * s
+	_vel.z += push.x * 1.1 * s
+
+
 func update(delta: float) -> void:
 	if _body == null:
 		return
