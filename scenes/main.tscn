@@ -1,4 +1,4 @@
-[gd_scene load_steps=26 format=3]
+[gd_scene load_steps=27 format=3]
 
 [ext_resource type="Script" path="res://scripts/road/road_manager.gd" id="1_road"]
 [ext_resource type="PackedScene" path="res://scenes/player_car.tscn" id="2_car"]
@@ -61,10 +61,13 @@ metallic_specular = 0.1
 uv1_scale = Vector3(44, 5, 1)
 
 [sub_resource type="RectangleShape2D" id="Shape_steer"]
-size = Vector2(180, 180)
+size = Vector2(176, 176)
 
 [sub_resource type="RectangleShape2D" id="Shape_pedal"]
-size = Vector2(200, 200)
+size = Vector2(176, 176)
+
+[sub_resource type="RectangleShape2D" id="Shape_gas"]
+size = Vector2(150, 230)
 
 [node name="Main" type="Node3D"]
 script = ExtResource("15_main")
@@ -117,6 +120,7 @@ camera_path = NodePath("../ChaseCamera")
 [node name="HUD" type="CanvasLayer" parent="."]
 visible = false
 script = ExtResource("4_hud")
+player_path = NodePath("../PlayerCar")
 
 [node name="Left" type="TouchScreenButton" parent="HUD"]
 position = Vector2(28, 500)
@@ -150,7 +154,7 @@ position = Vector2(1022, 480)
 texture_normal = ExtResource("11_btn_accel")
 texture_pressed = ExtResource("12_btn_accel_pressed")
 action = &"accelerate"
-shape = SubResource("Shape_pedal")
+shape = SubResource("Shape_gas")
 passby_press = true
 visibility_mode = 0
 

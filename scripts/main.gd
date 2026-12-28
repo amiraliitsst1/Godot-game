@@ -6,10 +6,13 @@ extends Node3D
 
 @onready var _road: RoadManager = $RoadManager
 @onready var _player: PlayerCar = $PlayerCar
-@onready var _hud: CanvasLayer = $HUD
+@onready var _hud: TouchHud = $HUD
 @onready var _traffic: TrafficManager = $TrafficManager
 @onready var _menu: TrafficMenu = $TrafficMenu
 @onready var _settings: SettingsOverlay = $SettingsOverlay
+
+var _pause_menu: PauseMenu
+var _in_game := false
 
 
 func _ready() -> void:
@@ -19,8 +22,60 @@ func _ready() -> void:
 	_menu.direction_selected.connect(_on_direction_selected)
 	_menu.settings_requested.connect(_settings.open)
 	_settings.close()
-	_settings.set_quick_button_visible(false)
+	_pause_menu = PauseMenu.new()
+	_pause_menu.name = "PauseMenu"
+	add_child(_pause_menu)
+	_pause_menu.resume_requested.connect(_resume)
+	_pause_menu.settings_requested.connect(_settings.open)
+	_pause_menu.main_menu_requested.connect(_to_main_menu)
+	_hud.pause_pressed.connect(_pause)
+	_hud.settings_pressed.connect(_open_settings_while_driving)
+	_settings.closed.connect(_on_settings_closed)
+	_settings.traffic_changed.connect(_apply_traffic_settings)
+	_apply_traffic_settings()
 	_menu.open()
+
+
+func _apply_traffic_settings() -> void:
+	_traffic.apply_settings(GameSettings.get_density(), GameSettings.get_speed(), GameSettings.SPEED_SPREAD)
+
+
+func _pause() -> void:
+	if not _in_game:
+		return
+	_freeze()
+	_pause_menu.open()
+
+
+func _open_settings_while_driving() -> void:
+	_freeze()
+	_settings.open()
+
+
+func _freeze() -> void:
+	get_tree().paused = true
+	for action in ["accelerate", "brake", "steer_left", "steer_right"]:
+		Input.action_release(action)
+	_hud.visible = false
+
+
+func _resume() -> void:
+	_pause_menu.close()
+	get_tree().paused = false
+	_hud.visible = true
+
+
+## Settings opened while driving resume the game; opened from a menu they
+## return to that menu.
+func _on_settings_closed() -> void:
+	if _in_game and not _pause_menu.is_open():
+		_resume()
+
+
+## Starting over also repairs the car and clears the road.
+func _to_main_menu() -> void:
+	get_tree().paused = false
+	get_tree().reload_current_scene()
 
 
 func _on_direction_selected(mode: int) -> void:
@@ -29,7 +84,8 @@ func _on_direction_selected(mode: int) -> void:
 		# In two-way traffic the two right lanes move with the player, so the
 		# player starts in the first lane of their side of the road (lane 2).
 		_player.global_position.x = _road.get_lane_center(2)
+	_in_game = true
+	_hud.set_mode_name("TWO-WAY" if mode == TrafficManager.Mode.TWO_WAY else "ONE-WAY")
 	_hud.visible = true
-	_settings.set_quick_button_visible(true)
 	_player.set_controls_enabled(true)
 	_traffic.start(mode)

@@ -118,6 +118,16 @@ func is_running() -> bool:
 	return _running
 
 
+## Values from the settings screen. Cars already on the road get a new speed.
+func apply_settings(density: float, speed_kmh: float, spread_kmh: float) -> void:
+	traffic_density = density
+	traffic_speed_min_kmh = speed_kmh - spread_kmh
+	traffic_speed_max_kmh = speed_kmh + spread_kmh
+	for car in _active:
+		var kmh := _rng.randf_range(traffic_speed_min_kmh, traffic_speed_max_kmh)
+		car.cruise_speed = clampf(kmh / 3.6, 8.0, TrafficCar.MAX_SPEED)
+
+
 func get_mode() -> int:
 	return _mode
 

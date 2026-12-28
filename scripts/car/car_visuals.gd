@@ -60,6 +60,11 @@ func update_wheels(speed: float, steer_angle: float, delta: float) -> void:
 		_damage.process()
 
 
+## Total body damage 0..1.
+func get_damage() -> float:
+	return _damage.get_total() if _damage != null else 0.0
+
+
 ## A crash: dents and scratches the body and jolts it. See CarDamage.add_impact.
 func crash(contact: Vector2, push: Vector3, severity: float) -> void:
 	if _damage != null:
