@@ -1,9 +1,10 @@
 class_name TrafficCar
 extends Node3D
 ## One AI traffic vehicle on the highway.
-## Holds the imported car model (from irancar.zip), its paint colour, its lane
-## and its motion. TrafficManager owns the pool and makes all decisions; this
-## class only applies the model and moves the car where it is told.
+## Holds the imported car model (from irancar.zip), its paint colour, its
+## driver personality and its motion. TrafficManager owns the pool and makes all
+## decisions; this class applies the model, follows the wanted acceleration,
+## steers along a smooth lane-change path and blinks the indicators.
 ## The car root faces -Z forward (same as the player car). Oncoming cars are
 ## turned 180 degrees by the heading code.
 
@@ -29,35 +30,100 @@ const MODEL_SPECS := {
 	"zamyad": {"half_width": 0.96, "half_length": 2.32, "mass": 1650.0},
 }
 
+enum Driver { CALM, NORMAL, AGGRESSIVE }
+
+## Driving style of each personality.
+## speed_lo/hi: part of the traffic speed range the cruise speed comes from.
+## headway (s) and min_gap (m): distance kept to the car in front.
+## accel / brake: comfortable acceleration and braking (m/s^2).
+## threshold: gain needed before changing lanes. politeness: care for the car
+## behind. safe_brake: hardest braking it may force on that car (m/s^2).
+## signal_time / change_time (s): indicator before moving and lane change time.
+## cooldown (s): rest between two lane changes.
+const PROFILES: Array[Dictionary] = [
+	{"speed_lo": 0.0, "speed_hi": 0.3, "headway": 2.0, "min_gap": 4.0, "accel": 1.5, "brake": 2.0,
+		"threshold": 0.8, "politeness": 0.5, "safe_brake": 2.0, "signal_time": 1.1, "change_time": 3.4, "cooldown": 9.0},
+	{"speed_lo": 0.3, "speed_hi": 0.75, "headway": 1.45, "min_gap": 3.0, "accel": 2.2, "brake": 2.8,
+		"threshold": 0.4, "politeness": 0.3, "safe_brake": 3.0, "signal_time": 0.8, "change_time": 2.7, "cooldown": 5.0},
+	{"speed_lo": 0.75, "speed_hi": 1.1, "headway": 1.0, "min_gap": 2.3, "accel": 3.2, "brake": 3.8,
+		"threshold": 0.2, "politeness": 0.15, "safe_brake": 3.8, "signal_time": 0.45, "change_time": 2.0, "cooldown": 3.0},
+]
+
 const MAX_SPEED := 45.0
-const ACCELERATION := 5.0
-const BRAKING := 16.0
-const LANE_CHANGE_SPEED := 1.8
+## Hardest emergency braking (m/s^2).
+const MAX_BRAKING := 9.0
+## How fast the acceleration itself may change (m/s^3). Braking builds up
+## much faster than power, so reactions stay safe but motion stays smooth.
+const JERK_UP := 4.0
+const JERK_DOWN := 20.0
+## Shortest length of road used for a lane change (m), also used when crawling.
+const MIN_CHANGE_LENGTH := 11.0
+## Sideways speed used to drift back to the lane centre after a bump (m/s).
+const RECENTER_SPEED := 1.2
 const ROAD_X_LIMIT := 7.4
+const BLINK_PERIOD := 0.7
 ## Cars farther than this from the camera are hidden (the fog is already thick
 ## at this distance), which cuts draw calls on Android.
 const VISIBILITY_RANGE := 330.0
 
 var active := false
+## True only for the stand-in that represents the player in traffic sensing.
+var is_player := false
 var model_id := ""
 var paint_color := Color.WHITE
+## Lane the car is in, or is moving into.
 var lane := 0
-var target_lane := 0
 ## -1 moves toward -Z (forward, same as the player). +1 moves toward +Z (oncoming).
 var direction := -1
 var half_width := 0.9
 var half_length := 2.0
 var mass := 1200.0
 var speed := 0.0
+var accel := 0.0
 var cruise_speed := 0.0
+## Centre X of the lane the car is in, or is moving into.
 var target_x := 0.0
+
+var driver: int = Driver.NORMAL
+var headway := 1.45
+var min_gap := 3.0
+var max_accel := 2.2
+var comfort_brake := 2.8
+var change_threshold := 0.4
+var politeness := 0.3
+var safe_brake := 3.0
+var signal_time := 0.8
+var change_time := 2.7
+var change_cooldown := 5.0
+## Place of this car inside the speed range of its driver (0..1).
+var speed_rank := 0.5
+
+## Lane change state. pending_lane is signalled but not started yet.
+var pending_lane := -1
+var signal_left := 0.0
+var changing := false
+var aborting := false
+var change_progress := 0.0
+var from_lane := 0
+var from_x := 0.0
+## Lane to go back to after an overtake, or -1.
+var home_lane := -1
+var home_time := 0.0
+
 var lane_change_cooldown := 0.0
+var think_timer := 0.0
+## While positive, the car stops with hazard lights after being hit.
+var stun_time := 0.0
 var yaw_kick := 0.0
 var crash_cooldown := 0.0
 
 var _model_node: Node3D = null
 var _applied_color := Color(-1.0, -1.0, -1.0)
 var _applied_model := ""
+var _lamps: Array[MeshInstance3D] = []
+var _blink := 0.0
+
+static var _lamp_mesh: BoxMesh = null
 
 
 ## Shows the chosen imported model with the chosen paint colour.
@@ -80,10 +146,35 @@ func setup(p_model_id: String, p_paint: Color) -> void:
 		half_length = float(spec["half_length"])
 		mass = float(spec["mass"])
 		_configure_meshes(instance)
+		_place_lamps()
 	if p_paint != _applied_color:
 		TrafficMaterials.apply_to(_model_node, model_id, p_paint)
 		_applied_color = p_paint
 		paint_color = p_paint
+
+
+## Gives the car a personality. It keeps it until it is recycled.
+func set_driver(p_driver: int, p_speed_rank: float) -> void:
+	driver = p_driver
+	speed_rank = p_speed_rank
+	var p: Dictionary = PROFILES[p_driver]
+	headway = float(p["headway"])
+	min_gap = float(p["min_gap"])
+	max_accel = float(p["accel"])
+	comfort_brake = float(p["brake"])
+	change_threshold = float(p["threshold"])
+	politeness = float(p["politeness"])
+	safe_brake = float(p["safe_brake"])
+	signal_time = float(p["signal_time"])
+	change_time = float(p["change_time"])
+	change_cooldown = float(p["cooldown"])
+
+
+## Cruise speed in m/s for the traffic speed range in km/h.
+func set_cruise_from_range(min_kmh: float, max_kmh: float) -> void:
+	var p: Dictionary = PROFILES[driver]
+	var t := lerpf(float(p["speed_lo"]), float(p["speed_hi"]), speed_rank)
+	cruise_speed = clampf(lerpf(min_kmh, max_kmh, t) / 3.6, 8.0, MAX_SPEED)
 
 
 func _configure_meshes(model_root: Node3D) -> void:
@@ -94,20 +185,53 @@ func _configure_meshes(model_root: Node3D) -> void:
 		mesh_instance.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_DISABLED
 
 
+## Four small amber lamps at the corners, shared mesh and material.
+func _place_lamps() -> void:
+	if _lamp_mesh == null:
+		var material := StandardMaterial3D.new()
+		material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		material.albedo_color = Color(1.0, 0.55, 0.05)
+		_lamp_mesh = BoxMesh.new()
+		_lamp_mesh.size = Vector3(0.18, 0.09, 0.08)
+		_lamp_mesh.material = material
+	while _lamps.size() < 4:
+		var lamp := MeshInstance3D.new()
+		lamp.mesh = _lamp_mesh
+		lamp.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		lamp.visibility_range_end = 180.0
+		lamp.visible = false
+		add_child(lamp)
+		_lamps.append(lamp)
+	for i in 4:
+		var side := -1.0 if i % 2 == 0 else 1.0
+		var end := -1.0 if i < 2 else 1.0
+		_lamps[i].position = Vector3(side * (half_width - 0.14), 0.72, end * (half_length - 0.02))
+
+
 ## Puts the car in a lane at a Z position with a direction and a speed.
-func place(p_lane: int, lane_x: float, z: float, p_direction: int, p_speed: float, p_cruise: float) -> void:
+func place(p_lane: int, lane_x: float, z: float, p_direction: int, p_speed: float) -> void:
 	active = true
 	visible = true
 	lane = p_lane
-	target_lane = p_lane
+	from_lane = p_lane
 	target_x = lane_x
+	from_x = lane_x
 	direction = p_direction
 	position = Vector3(lane_x, 0.0, z)
 	speed = p_speed
-	cruise_speed = p_cruise
+	accel = 0.0
+	pending_lane = -1
+	signal_left = 0.0
+	changing = false
+	aborting = false
+	change_progress = 0.0
+	home_lane = -1
+	home_time = 0.0
+	stun_time = 0.0
 	yaw_kick = 0.0
 	crash_cooldown = 0.0
 	rotation.y = 0.0 if direction < 0 else PI
+	_set_lamps(0.0, false)
 
 
 func deactivate() -> void:
@@ -116,44 +240,121 @@ func deactivate() -> void:
 	speed = 0.0
 
 
-## Starts a lane change. The car steers smoothly toward the new lane centre.
-func change_lane(p_lane: int, lane_x: float) -> void:
-	lane = p_lane
-	target_lane = p_lane
+## Turns the indicator on. The car starts to move when signal_left runs out
+## and TrafficManager has checked the lane again.
+func signal_lane_change(p_lane: int) -> void:
+	pending_lane = p_lane
+	signal_left = signal_time
+	_blink = 0.0
+
+
+func cancel_signal() -> void:
+	pending_lane = -1
+
+
+func begin_lane_change(lane_x: float) -> void:
+	from_lane = lane
+	from_x = target_x
+	lane = pending_lane
 	target_x = lane_x
+	pending_lane = -1
+	changing = true
+	aborting = false
+	change_progress = 0.0
 
 
-## Moves the car for one physics tick. desired_speed is in m/s and is limited
-## by the acceleration and braking limits of the car.
-func drive(delta: float, desired_speed: float) -> void:
-	var target_speed := clampf(desired_speed, 0.0, MAX_SPEED)
-	if target_speed > speed:
-		speed = minf(target_speed, speed + ACCELERATION * delta)
+## Goes back to the old lane along the same path.
+func abort_lane_change() -> void:
+	aborting = true
+
+
+## Stops the car for a while with hazard lights after a hard hit.
+func stun(seconds: float) -> void:
+	stun_time = maxf(stun_time, seconds)
+	pending_lane = -1
+	home_lane = -1
+
+
+## True when the car is in, or is moving into or out of, the lane at lane_x.
+func occupies(lane_x: float) -> bool:
+	if absf(position.x - lane_x) < 1.9 or absf(target_x - lane_x) < 1.9:
+		return true
+	return changing and absf(from_x - lane_x) < 1.9 and change_progress < 0.65
+
+
+## Velocity along world Z in m/s.
+func get_vz() -> float:
+	return float(direction) * speed
+
+
+## Moves the car for one physics tick. wanted_accel is in m/s^2.
+func drive(delta: float, wanted_accel: float) -> void:
+	var wanted := clampf(wanted_accel, -MAX_BRAKING, max_accel)
+	var jerk := JERK_UP if wanted > accel else JERK_DOWN
+	accel = move_toward(accel, wanted, jerk * delta)
+	speed = clampf(speed + accel * delta, 0.0, MAX_SPEED)
+	if speed <= 0.0:
+		accel = maxf(accel, 0.0)
+	var travel := speed * delta
+
+	# Sideways motion follows the road travelled, so a stopped car never
+	# slides and the path is smooth at every speed.
+	var old_x := position.x
+	if changing:
+		var length := maxf(speed * change_time, MIN_CHANGE_LENGTH)
+		change_progress = clampf(change_progress + (-travel if aborting else travel) / length, 0.0, 1.0)
+		var t := change_progress
+		var s := t * t * t * (t * (t * 6.0 - 15.0) + 10.0)
+		var path_x := lerpf(from_x, target_x, s)
+		position.x = move_toward(position.x, path_x, 4.0 * delta)
+		if not aborting and change_progress >= 1.0:
+			changing = false
+		elif aborting and change_progress <= 0.0:
+			changing = false
+			aborting = false
+			lane = from_lane
+			target_x = from_x
+			home_lane = -1
 	else:
-		speed = maxf(target_speed, speed - BRAKING * delta)
-	speed = maxf(speed, 0.0)
+		var recenter := RECENTER_SPEED * clampf(speed / 5.0, 0.0, 1.0)
+		position.x = move_toward(position.x, target_x, recenter * delta)
+	position.x = clampf(position.x, -ROAD_X_LIMIT, ROAD_X_LIMIT)
+	position.z += float(direction) * travel
 
-	# Move sideways toward the target lane centre. This is also what makes a
-	# lane change smooth. After a collision the car steers back to its lane.
-	var dx := target_x - position.x
-	var lateral := clampf(dx * 2.2, -LANE_CHANGE_SPEED, LANE_CHANGE_SPEED)
-	var step := lateral * delta
-	if absf(step) > absf(dx):
-		step = dx
-	position.x = clampf(position.x + step, -ROAD_X_LIMIT, ROAD_X_LIMIT)
-	position.z += float(direction) * speed * delta
-
-	# Face the direction of travel. The reference speed is kept above zero so
-	# a stopped car keeps its heading instead of spinning.
-	var speed_ref := maxf(speed, 8.0)
-	var heading := atan2(-lateral, -float(direction) * speed_ref)
+	# Face the direction of travel.
+	var lateral := (position.x - old_x) / delta
+	var heading := atan2(-lateral, -float(direction) * maxf(speed, 6.0))
 	rotation.y = lerp_angle(rotation.y, heading + yaw_kick, 1.0 - exp(-8.0 * delta))
 	yaw_kick = move_toward(yaw_kick, 0.0, 1.5 * delta)
+
+	_update_lamps(delta)
+
+
+func _update_lamps(delta: float) -> void:
+	var hazard := stun_time > 0.0
+	var side := 0.0
+	# World +X is the car's right side when it drives toward -Z.
+	if pending_lane >= 0:
+		side = signf(float(pending_lane - lane)) * -float(direction)
+	elif changing:
+		side = signf((from_x - target_x) if aborting else (target_x - from_x)) * -float(direction)
+	if side == 0.0 and not hazard:
+		_set_lamps(0.0, false)
+		return
+	_blink = fmod(_blink + delta, BLINK_PERIOD)
+	var lit := _blink < BLINK_PERIOD * 0.5
+	_set_lamps(side if lit else 0.0, hazard and lit)
+
+
+func _set_lamps(side: float, all: bool) -> void:
+	for i in _lamps.size():
+		var lamp_side := -1.0 if i % 2 == 0 else 1.0
+		_lamps[i].visible = all or lamp_side == side
 
 
 ## Current velocity on the road plane as Vector2(world X, world Z) in m/s.
 func get_velocity_xz() -> Vector2:
-	return Vector2(0.0, float(direction) * speed)
+	return Vector2(0.0, get_vz())
 
 
 ## Applies a velocity change Vector2(world X, world Z) from a collision.

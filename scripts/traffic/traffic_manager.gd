@@ -6,9 +6,12 @@ extends Node3D
 ## - TWO_WAY: lanes 0 and 1 (the two left lanes) move toward +Z and come toward
 ##   the player. Lanes 2 and 3 (the two right lanes) move toward -Z together
 ##   with the player.
-## - Cars keep their lane, keep a safe distance to the car in front and change
-##   lanes only when there is a clear gap in an adjacent lane of the same
-##   direction.
+## - Every car has a driver personality (calm, normal, aggressive). It follows
+##   the car in front with the Intelligent Driver Model, overtakes when that is
+##   worth it and safe (indicator first, gap ahead and behind checked), and
+##   moves back afterwards.
+## - The player is sensed like any other vehicle. A car that was hit stops
+##   with hazard lights and the others slow down or go around it.
 ## - The player and the cars collide with oriented boxes on the road plane.
 ##   Collisions push both cars apart and change the velocity of both.
 ## - Vehicles are pooled and reused, and cars are recycled far behind the
@@ -45,19 +48,32 @@ const LANE_COUNT := 4
 const SPAWN_AHEAD_NEAR := 55.0
 const SPAWN_AHEAD_FAR := 330.0
 ## New cars enter the road in this far band, where the fog hides the pop-in.
-const SPAWN_BAND_NEAR := 250.0
-## Cars behind the player (or farther ahead than this) are recycled.
-const DESPAWN_BEHIND := 45.0
+const SPAWN_BAND_NEAR := 270.0
+## Cars behind the player (or farther ahead than this) are recycled. A car
+## that is catching up is kept longer, so it can overtake the player.
+const DESPAWN_BEHIND := 70.0
+const DESPAWN_BEHIND_GAINING := 200.0
 const DESPAWN_AHEAD := 430.0
+## Faster cars enter from behind in this band when the player drives slowly.
+const SPAWN_BEHIND_NEAR := 140.0
+const SPAWN_BEHIND_FAR := 180.0
 const SPAWN_INTERVAL := 0.3
-## Minimum free length around a new car, so cars never spawn inside each other.
-const SPAWN_MIN_GAP := 13.0
+## Minimum free length between a new car and its neighbours.
+const SPAWN_MIN_GAP := 9.0
+## Shares of calm and normal drivers; the rest are aggressive.
+const CALM_SHARE := 0.3
+const NORMAL_SHARE := 0.5
 ## A colour is not picked for a new car if it is used within this distance.
 const COLOR_NEAR_DISTANCE := 45.0
-## Lane change safety margins in metres.
-const LANE_CHANGE_BEHIND := 12.0
-const LANE_CHANGE_AHEAD_BASE := 15.0
-const LANE_CHANGE_AHEAD_PER_SPEED := 0.35
+## How far a driver looks along the road (m).
+const LOOK_AHEAD := 90.0
+const LOOK_BEHIND := 60.0
+## A stopped vehicle is approached with this much room, enough to pull out.
+const STOPPED_GAP := 8.0
+## Seconds after a lane change before going back, and before giving that up.
+const RETURN_DELAY := 1.5
+const RETURN_TIMEOUT := 20.0
+const RETURN_BIAS := 0.4
 ## Player collision box and mass (from the Dena Plus model bounds).
 const PLAYER_MASS := 1350.0
 const PLAYER_HALF_WIDTH := 0.92
@@ -79,6 +95,8 @@ var _rng := RandomNumberGenerator.new()
 var _pool: Array[TrafficCar] = []
 var _inactive: Array[TrafficCar] = []
 var _active: Array[TrafficCar] = []
+## Stand-in for the player car, so drivers sense it like other vehicles.
+var _proxy := TrafficCar.new()
 var _spawn_timer := 0.0
 var _recolor_timer := 0.0
 var _last_paint := Color(-1.0, -1.0, -1.0)
@@ -92,6 +110,15 @@ func _ready() -> void:
 	if _road == null:
 		push_warning("TrafficManager: RoadManager not found at %s" % str(road_path))
 	_rng.randomize()
+	_proxy.is_player = true
+	_proxy.direction = 1
+	_proxy.half_width = PLAYER_HALF_WIDTH
+	_proxy.half_length = PLAYER_HALF_LENGTH
+
+
+func _exit_tree() -> void:
+	# The stand-in is never added to the tree, so it is freed by hand.
+	_proxy.free()
 
 
 ## Starts traffic for a new game with the chosen direction mode.
@@ -105,6 +132,7 @@ func start(mode: int) -> void:
 	_last_paint = Color(-1.0, -1.0, -1.0)
 	if _player == null:
 		return
+	_update_proxy()
 	_prefill()
 
 
@@ -124,8 +152,7 @@ func apply_settings(density: float, speed_kmh: float, spread_kmh: float) -> void
 	traffic_speed_min_kmh = speed_kmh - spread_kmh
 	traffic_speed_max_kmh = speed_kmh + spread_kmh
 	for car in _active:
-		var kmh := _rng.randf_range(traffic_speed_min_kmh, traffic_speed_max_kmh)
-		car.cruise_speed = clampf(kmh / 3.6, 8.0, TrafficCar.MAX_SPEED)
+		car.set_cruise_from_range(traffic_speed_min_kmh, traffic_speed_max_kmh)
 
 
 func get_mode() -> int:
@@ -159,23 +186,28 @@ func _physics_process(delta: float) -> void:
 	if not _running or _player == null:
 		return
 	var player_z := _player.global_position.z
+	_update_proxy()
 
 	# 1. Recycle cars that are far behind the player, or far ahead of them.
+	var player_vz := _proxy.get_vz()
 	for i in range(_active.size() - 1, -1, -1):
-		var z := _active[i].position.z
-		if z > player_z + DESPAWN_BEHIND or z < player_z - DESPAWN_AHEAD:
+		var car := _active[i]
+		var behind := car.position.z - player_z
+		var gaining := car.direction < 0 and -car.get_vz() > -player_vz + 1.0
+		var limit := DESPAWN_BEHIND_GAINING if gaining else DESPAWN_BEHIND
+		if behind > limit or behind < -DESPAWN_AHEAD:
 			_recycle(i)
 
 	# 2. Lane change decisions.
-	if lane_changes_enabled:
-		for car in _active:
-			_update_lane_change(car, delta)
+	for car in _active:
+		_update_lane_change(car, delta)
 
 	# 3. Speed control (car following) and movement.
 	for car in _active:
-		car.drive(delta, _desired_speed(car))
+		car.stun_time = maxf(car.stun_time - delta, 0.0)
+		car.drive(delta, _wanted_accel(car))
 
-	# 4. Never let two cars in the same direction overlap.
+	# 4. Safety net: two cars in the same direction never overlap.
 	_separate_traffic()
 
 	# 4b. Two cars that started far apart with the same paint can drive
@@ -189,8 +221,13 @@ func _physics_process(delta: float) -> void:
 
 	# 6. Keep the number of cars at the configured density.
 	var target := get_target_vehicle_count()
-	while _active.size() > target:
-		_recycle(_active.size() - 1)
+	if _active.size() > target:
+		# Only remove cars that are too far away to be noticed.
+		for i in range(_active.size() - 1, -1, -1):
+			if _active.size() <= target:
+				break
+			if absf(_active[i].position.z - player_z) > 160.0:
+				_recycle(i)
 	if _active.size() < target:
 		_spawn_timer += delta
 		if _spawn_timer >= SPAWN_INTERVAL:
@@ -198,6 +235,13 @@ func _physics_process(delta: float) -> void:
 			_spawn_far(player_z)
 	else:
 		_spawn_timer = 0.0
+
+
+func _update_proxy() -> void:
+	var velocity := _player.get_planar_velocity()
+	_proxy.position = Vector3(_player.global_position.x, 0.0, _player.global_position.z)
+	_proxy.target_x = _proxy.position.x
+	_proxy.speed = velocity.y
 
 
 ## Puts cars on the road ahead when a new game starts, so traffic is there
@@ -219,53 +263,86 @@ func _prefill() -> void:
 				break
 
 
-## Tries to add one car in the fog band far ahead of the player.
+## Tries to add one car far ahead of the player, or a faster one far behind.
 func _spawn_far(player_z: float) -> void:
-	var target := get_target_vehicle_count()
-	for attempt in 3:
-		if _active.size() >= target:
+	var forward_speed := maxf(-_proxy.get_vz(), 0.0)
+	var fast_enough := traffic_speed_max_kmh / 3.6 - 4.0
+	if forward_speed < fast_enough and _rng.randf() < 0.3:
+		var rear_lane := _rng.randi_range(2 if _mode == Mode.TWO_WAY else 0, LANE_COUNT - 1)
+		var rear_z := player_z + _rng.randf_range(SPAWN_BEHIND_NEAR, SPAWN_BEHIND_FAR)
+		if _spawn_at(rear_lane, rear_z, forward_speed + 3.0) != null:
 			return
+	for attempt in 3:
 		var lane := _rng.randi_range(0, LANE_COUNT - 1)
 		var dist := _rng.randf_range(SPAWN_BAND_NEAR, SPAWN_AHEAD_FAR)
-		_spawn_at(lane, player_z - dist)
+		if _spawn_at(lane, player_z - dist) != null:
+			return
 
 
 ## Spawns one car in a lane at a Z position if the lane has a free gap there.
-## Returns the car, or null when the spot is not free.
-func _spawn_at(lane: int, z: float) -> TrafficCar:
+## min_cruise skips drivers that are too slow. Returns the car, or null.
+func _spawn_at(lane: int, z: float, min_cruise: float = 0.0) -> TrafficCar:
 	if _active.size() >= max_vehicles:
 		return null
-	var lane_x := get_lane_center(lane)
-	var direction := get_lane_direction(lane)
-	if not _is_spawn_gap_clear(lane_x, z, direction):
-		return null
-	var car := _acquire_car()
+	var model_id: String = TrafficCar.MODEL_IDS[_rng.randi_range(0, TrafficCar.MODEL_IDS.size() - 1)]
+	var car := _acquire_car(model_id)
 	if car == null:
 		return null
-	var model_id: String = TrafficCar.MODEL_IDS[_rng.randi_range(0, TrafficCar.MODEL_IDS.size() - 1)]
-	var color := _pick_color(z)
-	car.setup(model_id, color)
-	var min_kph := minf(traffic_speed_min_kmh, traffic_speed_max_kmh)
-	var max_kph := maxf(traffic_speed_min_kmh, traffic_speed_max_kmh)
-	var cruise := clampf(_rng.randf_range(min_kph, max_kph) / 3.6, 8.0, TrafficCar.MAX_SPEED)
-	var start_speed := cruise * _rng.randf_range(0.85, 1.0)
-	car.place(lane, lane_x, z, direction, start_speed, cruise)
-	car.lane_change_cooldown = _rng.randf_range(2.5, 7.0)
-	_inactive.erase(car)
+	var roll := _rng.randf()
+	var driver := TrafficCar.Driver.CALM
+	if roll >= CALM_SHARE + NORMAL_SHARE:
+		driver = TrafficCar.Driver.AGGRESSIVE
+	elif roll >= CALM_SHARE:
+		driver = TrafficCar.Driver.NORMAL
+	# The loaded pickup is never driven aggressively.
+	if model_id == "zamyad" and driver == TrafficCar.Driver.AGGRESSIVE:
+		driver = TrafficCar.Driver.NORMAL
+	car.set_driver(driver, _rng.randf())
+	car.set_cruise_from_range(minf(traffic_speed_min_kmh, traffic_speed_max_kmh),
+			maxf(traffic_speed_min_kmh, traffic_speed_max_kmh))
+	var lane_x := get_lane_center(lane)
+	var direction := get_lane_direction(lane)
+	var spec: Dictionary = TrafficCar.MODEL_SPECS[model_id]
+	var start_speed := -1.0
+	if car.cruise_speed >= min_cruise:
+		start_speed = _spawn_speed(car, float(spec["half_length"]), lane_x, z, direction)
+	if start_speed < 0.0:
+		_inactive.append(car)
+		return null
+	# The model and paint are only applied once the spot is accepted.
+	car.setup(model_id, _pick_color(z))
+	car.place(lane, lane_x, z, direction, start_speed)
+	car.lane_change_cooldown = _rng.randf_range(1.0, car.change_cooldown)
+	car.think_timer = _rng.randf_range(0.0, 0.5)
 	_active.append(car)
 	return car
 
 
-func _is_spawn_gap_clear(lane_x: float, z: float, direction: int) -> bool:
-	for car in _active:
-		if car.direction != direction:
+## Starting speed that fits the neighbours at this spot, or -1 when a new car
+## here would be too close to another vehicle.
+func _spawn_speed(car: TrafficCar, length: float, lane_x: float, z: float, direction: int) -> float:
+	var result := car.cruise_speed * _rng.randf_range(0.9, 1.0)
+	var others: Array[TrafficCar] = []
+	others.assign(_active)
+	others.append(_proxy)
+	for other in others:
+		if not other.is_player and other.direction != direction:
 			continue
-		var same_lane := absf(car.position.x - lane_x) < 1.9 or absf(car.target_x - lane_x) < 1.9
-		if not same_lane:
+		if not other.occupies(lane_x):
 			continue
-		if absf(car.position.z - z) < SPAWN_MIN_GAP + car.half_length:
-			return false
-	return true
+		var dz := (other.position.z - z) * float(direction)
+		var gap := absf(dz) - length - other.half_length
+		if gap < SPAWN_MIN_GAP:
+			return -1.0
+		var other_speed := other.get_vz() * float(direction)
+		if dz > 0.0 and dz < LOOK_AHEAD:
+			result = minf(result, maxf(other_speed, 0.0) + gap * 0.1)
+			if gap < car.min_gap + result * car.headway * 0.8:
+				return -1.0
+		elif dz < 0.0 and dz > -LOOK_BEHIND:
+			if gap < 6.0 + maxf(other_speed - result, 0.0) * 3.0:
+				return -1.0
+	return maxf(result, 0.0)
 
 
 ## Picks a realistic paint colour. White, silver, grey and black are common.
@@ -346,8 +423,15 @@ func _pick_free_color(car: TrafficCar) -> Color:
 	return car.paint_color
 
 
-func _acquire_car() -> TrafficCar:
-	if not _inactive.is_empty():
+## Takes a car out of the pool, preferably one that already has this model, so
+## no new model has to be instantiated while driving.
+func _acquire_car(model_id: String) -> TrafficCar:
+	for i in _inactive.size():
+		if _inactive[i].model_id == model_id:
+			var match_car := _inactive[i]
+			_inactive.remove_at(i)
+			return match_car
+	if not _inactive.is_empty() and _pool.size() >= max_vehicles:
 		return _inactive.pop_back()
 	if _pool.size() >= max_vehicles:
 		return null
@@ -373,57 +457,212 @@ func _clear_all() -> void:
 	_active.clear()
 
 
-## Wanted speed of a car in m/s. Slows down smoothly when another car (or the
-## player) is ahead in the same path, so the gap stays safe and no car overlaps.
-func _desired_speed(car: TrafficCar) -> float:
-	var desired := car.cruise_speed
-	var dirf := float(car.direction)
-	var look := 42.0
-	var best_gap := INF
-	var best_speed := 0.0
+## Intelligent Driver Model: braking asked for by one vehicle ahead (<= 0).
+func _follow_term(car: TrafficCar, speed: float, lead_speed: float, gap: float, stand_gap: float) -> float:
+	var closing := speed * (speed - lead_speed) / (2.0 * sqrt(car.max_accel * car.comfort_brake))
+	var wanted := stand_gap + maxf(0.0, speed * car.headway + closing)
+	var ratio := wanted / maxf(gap, 0.3)
+	return -car.max_accel * ratio * ratio
 
+
+## Acceleration on an empty road: toward the cruise speed, gently.
+func _free_accel(car: TrafficCar, speed: float) -> float:
+	var ratio := speed / maxf(car.cruise_speed, 1.0)
+	return maxf(car.max_accel * (1.0 - pow(ratio, 4.0)), -car.comfort_brake)
+
+
+## Acceleration the driver wants now. Looks at every vehicle in the path of
+## the car, including one that is merging into it.
+func _wanted_accel(car: TrafficCar) -> float:
+	var dirf := float(car.direction)
+	var term := 0.0
 	for other in _active:
-		if other == car or other.direction != car.direction:
+		if other != car and other.direction == car.direction:
+			term = minf(term, _path_term(car, other, dirf))
+	term = minf(term, _path_term(car, _proxy, dirf))
+	var wanted := _free_accel(car, car.speed) + term
+	if car.stun_time > 0.0:
+		wanted = minf(wanted, -3.0)
+	return wanted
+
+
+func _path_term(car: TrafficCar, other: TrafficCar, dirf: float) -> float:
+	var dz := (other.position.z - car.position.z) * dirf
+	if dz <= 0.0 or dz > LOOK_AHEAD:
+		return 0.0
+	var width := car.half_width + other.half_width + 0.25
+	var in_path := absf(other.position.x - car.position.x) < width
+	var path_x := car.target_x if car.changing and not car.aborting else car.position.x
+	var in_target := car.changing and not car.aborting and absf(other.position.x - car.target_x) < width
+	var merging := other.changing and not other.aborting and absf(other.target_x - path_x) < width
+	if not (in_path or in_target or merging):
+		return 0.0
+	var lead_speed := maxf(other.get_vz() * dirf, -12.0)
+	var stand_gap := car.min_gap
+	if car.changing and not in_target:
+		# Pulling out from behind it.
+		stand_gap = 1.0
+		if not in_path:
+			stand_gap = car.min_gap
+	elif lead_speed < 1.0:
+		stand_gap = STOPPED_GAP
+	var gap := dz - car.half_length - other.half_length
+	return _follow_term(car, car.speed, lead_speed, gap, stand_gap)
+
+
+## Looks at one lane: the nearest vehicle ahead and behind (or null).
+func _scan_lane(car: TrafficCar, lane_x: float, lane: int) -> Array:
+	var dirf := float(car.direction)
+	var leader: TrafficCar = null
+	var follower: TrafficCar = null
+	var leader_dz := LOOK_AHEAD
+	var follower_dz := -LOOK_BEHIND
+	var others: Array[TrafficCar] = []
+	others.assign(_active)
+	others.append(_proxy)
+	for other in others:
+		if other == car:
+			continue
+		if not other.is_player and other.direction != car.direction:
+			continue
+		# A car that is signalling for this lane counts as being in it.
+		if not other.occupies(lane_x) and other.pending_lane != lane:
 			continue
 		var dz := (other.position.z - car.position.z) * dirf
-		if dz <= 0.0 or dz > look:
-			continue
-		var lateral := minf(absf(other.position.x - car.position.x), absf(other.target_x - car.position.x))
-		if lateral > 1.55:
-			continue
-		if dz < best_gap:
-			best_gap = dz
-			best_speed = other.speed
+		if dz >= 0.0 and dz < leader_dz:
+			leader = other
+			leader_dz = dz
+		elif dz < 0.0 and dz > follower_dz:
+			follower = other
+			follower_dz = dz
+	return [leader, follower]
 
-	# The player is an obstacle for cars that drive toward it, and a slower
-	# car ahead for cars that drive in the same direction.
-	var player_dz := (_player.global_position.z - car.position.z) * dirf
-	if player_dz > 0.0 and player_dz < look and absf(_player.global_position.x - car.position.x) < 1.5:
-		if player_dz < best_gap:
-			best_gap = player_dz
-			var player_vel := _player.get_planar_velocity()
-			best_speed = maxf(0.0, player_vel.y * dirf)
 
-	if best_gap < look:
-		var safe_gap := 4.5 + best_speed * 0.55
-		var allowed := best_speed + (best_gap - safe_gap) * 1.1
-		if allowed < desired:
-			desired = maxf(0.0, allowed)
-	return desired
+func _gap_between(a: TrafficCar, b: TrafficCar) -> float:
+	return absf(a.position.z - b.position.z) - a.half_length - b.half_length
+
+
+## Acceleration car would have behind leader (leader may be null).
+func _accel_behind(car: TrafficCar, speed: float, leader: TrafficCar, gap: float, dirf: float) -> float:
+	var value := _free_accel(car, speed)
+	if leader != null:
+		var lead_speed := maxf(leader.get_vz() * dirf, -12.0)
+		value += _follow_term(car, speed, lead_speed, gap, car.min_gap)
+	return maxf(value, -TrafficCar.MAX_BRAKING)
+
+
+## How much is gained by moving to next_lane, or -INF when it is not safe.
+## Checks the gap ahead and behind, speeds of both neighbours and the braking
+## the move would force on the car behind.
+func _lane_gain(car: TrafficCar, next_lane: int) -> float:
+	var dirf := float(car.direction)
+	var found := _scan_lane(car, get_lane_center(next_lane), next_lane)
+	var leader := found[0] as TrafficCar
+	var follower := found[1] as TrafficCar
+	var politeness_cost := 0.0
+
+	if leader != null:
+		var gap := _gap_between(car, leader)
+		var closing := car.speed - leader.get_vz() * dirf
+		# Room to start moving even when crawling, plus time to react.
+		if gap < 4.0 + maxf(closing, 0.0) * 1.2:
+			return -INF
+	var new_accel := _accel_behind(car, car.speed, leader, 0.0 if leader == null else _gap_between(car, leader), dirf)
+	if new_accel < -car.safe_brake:
+		return -INF
+
+	if follower != null:
+		var gap := _gap_between(car, follower)
+		var follower_speed := follower.get_vz() * dirf
+		var closing := follower_speed - car.speed
+		if gap < 3.0 + maxf(closing, 0.0) * car.change_time:
+			return -INF
+		if follower_speed > 0.5:
+			# The player is not a model driver: assume a short headway.
+			var headway := 0.8 if follower.is_player else follower.headway
+			var wanted := 2.0 + maxf(0.0, follower_speed * headway + follower_speed * closing / 6.0)
+			var forced := 2.0 * pow(wanted / maxf(gap, 0.3), 2.0)
+			if forced > car.safe_brake:
+				return -INF
+			politeness_cost = car.politeness * forced
+	return new_accel - politeness_cost
+
+
+## Gain of staying in the current lane, on the same scale as _lane_gain.
+func _stay_value(car: TrafficCar) -> float:
+	var found := _scan_lane(car, car.target_x, car.lane)
+	var leader := found[0] as TrafficCar
+	var gap := 0.0 if leader == null else _gap_between(car, leader)
+	return _accel_behind(car, car.speed, leader, gap, float(car.direction))
+
+
+## True while moving over is still acceptable (used before and during a change).
+func _still_safe(car: TrafficCar, next_lane: int) -> bool:
+	var dirf := float(car.direction)
+	var found := _scan_lane(car, get_lane_center(next_lane), next_lane)
+	var leader := found[0] as TrafficCar
+	var follower := found[1] as TrafficCar
+	if leader != null:
+		var closing := car.speed - leader.get_vz() * dirf
+		if _gap_between(car, leader) < 1.5 + maxf(closing, 0.0) * 0.6:
+			return false
+	if follower != null:
+		var closing := follower.get_vz() * dirf - car.speed
+		if _gap_between(car, follower) < 1.5 + maxf(closing, 0.0) * 1.1:
+			return false
+	return true
 
 
 func _update_lane_change(car: TrafficCar, delta: float) -> void:
-	car.lane_change_cooldown -= delta
+	car.lane_change_cooldown = maxf(car.lane_change_cooldown - delta, 0.0)
+	if car.home_lane >= 0:
+		car.home_time += delta
+		if car.home_time > RETURN_TIMEOUT:
+			car.home_lane = -1
+
+	if car.changing:
+		# Early in the move the car can still turn back.
+		if not car.aborting and car.change_progress < 0.4 and not _still_safe(car, car.lane):
+			car.abort_lane_change()
+		return
+	if car.pending_lane >= 0:
+		car.signal_left -= delta
+		if car.signal_left <= 0.0:
+			# Look again before moving.
+			if _still_safe(car, car.pending_lane):
+				car.begin_lane_change(get_lane_center(car.pending_lane))
+				car.lane_change_cooldown = car.change_cooldown * _rng.randf_range(0.8, 1.3)
+				car.home_time = 0.0
+				if car.lane == car.home_lane:
+					car.home_lane = -1
+			else:
+				car.cancel_signal()
+		return
+
+	car.think_timer -= delta
+	if car.think_timer > 0.0 or not lane_changes_enabled or car.stun_time > 0.0:
+		return
+	car.think_timer = _rng.randf_range(0.25, 0.5)
+	if absf(car.target_x - car.position.x) > 0.5:
+		return
+
+	var stay := _stay_value(car)
+	# Go back after an overtake once that lane is free again.
+	if car.home_lane >= 0 and car.home_time > RETURN_DELAY:
+		var step := car.lane + signi(car.home_lane - car.lane)
+		if _lane_gain(car, step) > stay - RETURN_BIAS:
+			car.signal_lane_change(step)
+			return
+
 	if car.lane_change_cooldown > 0.0:
 		return
-	car.lane_change_cooldown = _rng.randf_range(2.5, 7.0)
-	# Do not start a new change while still moving into the current lane.
-	if absf(car.target_x - car.position.x) > 0.35:
+	var found := _scan_lane(car, car.target_x, car.lane)
+	var leader := found[0] as TrafficCar
+	if leader == null or leader.get_vz() * float(car.direction) > car.cruise_speed - 1.5:
 		return
 
 	# Lanes a car may move to. In two-way traffic a car never crosses the
-	# centre line, so oncoming cars stay in the left two lanes and forward
-	# cars stay in the right two lanes.
+	# centre line.
 	var low := 0
 	var high := LANE_COUNT - 1
 	if _mode == Mode.TWO_WAY:
@@ -431,65 +670,19 @@ func _update_lane_change(car: TrafficCar, delta: float) -> void:
 			high = 1
 		else:
 			low = 2
-	var options: Array[int] = []
-	if car.lane - 1 >= low:
-		options.append(car.lane - 1)
-	if car.lane + 1 <= high:
-		options.append(car.lane + 1)
-	if options.is_empty():
-		return
-
-	# A blocked car always looks for a faster lane. Otherwise it changes lanes
-	# now and then, like a normal driver.
-	var blocked := _is_blocked_ahead(car)
-	if options.size() == 2 and _rng.randf() < 0.5:
-		var swap := options[0]
-		options[0] = options[1]
-		options[1] = swap
-	for next_lane in options:
-		if not blocked and _rng.randf() > 0.3:
+	var best_lane := -1
+	var best_gain := car.change_threshold
+	for next_lane in [car.lane - 1, car.lane + 1]:
+		if next_lane < low or next_lane > high:
 			continue
-		if _is_lane_change_clear(car, next_lane):
-			car.change_lane(next_lane, get_lane_center(next_lane))
-			return
-
-
-func _is_blocked_ahead(car: TrafficCar) -> bool:
-	var dirf := float(car.direction)
-	for other in _active:
-		if other == car or other.direction != car.direction:
-			continue
-		var dz := (other.position.z - car.position.z) * dirf
-		if dz <= 0.0 or dz > 28.0:
-			continue
-		if absf(other.position.x - car.position.x) > 1.55:
-			continue
-		if other.speed < car.cruise_speed * 0.92:
-			return true
-	return false
-
-
-func _is_lane_change_clear(car: TrafficCar, next_lane: int) -> bool:
-	var tx := get_lane_center(next_lane)
-	var dirf := float(car.direction)
-	var ahead := LANE_CHANGE_AHEAD_BASE + car.speed * LANE_CHANGE_AHEAD_PER_SPEED
-	var behind := LANE_CHANGE_BEHIND
-
-	for other in _active:
-		if other == car or other.direction != car.direction:
-			continue
-		var lateral := minf(absf(other.position.x - tx), absf(other.target_x - tx))
-		if lateral > 1.9:
-			continue
-		var dz := (other.position.z - car.position.z) * dirf
-		if dz > -behind and dz < ahead + other.half_length:
-			return false
-
-	# Do not cut in front of the player or steer into the player's side.
-	var player_dz := (_player.global_position.z - car.position.z) * dirf
-	if absf(_player.global_position.x - tx) < 1.9 and player_dz > -behind - 2.0 and player_dz < ahead + 3.0:
-		return false
-	return true
+		var gain := _lane_gain(car, next_lane) - stay
+		if gain > best_gain:
+			best_gain = gain
+			best_lane = next_lane
+	if best_lane >= 0:
+		if car.home_lane < 0:
+			car.home_lane = car.lane
+		car.signal_lane_change(best_lane)
 
 
 ## Hard separation between cars that drive in the same direction. This is a
@@ -564,6 +757,8 @@ func _report_crash(car: TrafficCar, normal: Vector2, impact_speed: float) -> voi
 
 	car.crash_cooldown = CRASH_COOLDOWN
 	var severity := clampf((impact_speed - CRASH_MIN_SPEED) / (CRASH_MAX_SPEED - CRASH_MIN_SPEED), 0.05, 1.0)
+	if severity > 0.15:
+		car.stun(lerpf(2.0, 6.0, severity))
 	player_crashed.emit(contact, push, severity)
 
 
