@@ -89,6 +89,16 @@ def build_zip() -> dict:
 
     data = target.read_bytes()
     sha = hashlib.sha256(data).hexdigest()
+    # Site files are limited to 25 MiB each, so the full zip is stored as
+    # ordered chunks and the worker streams them as one download.
+    parts_dir = PUBLIC / "download" / "parts"
+    parts_dir.mkdir(parents=True, exist_ok=True)
+    chunk = 20 * 1024 * 1024
+    total_parts = 0
+    for start in range(0, len(data), chunk):
+        total_parts += 1
+        (parts_dir / ("part-%02d.bin" % total_parts)).write_bytes(data[start:start + chunk])
+    target.unlink(missing_ok=True)
     commit = git_value("rev-parse", "--short", "HEAD", fallback="main")
     info = {
         "name": ZIP_NAME,
@@ -98,6 +108,7 @@ def build_zip() -> dict:
         "commit": commit,
         "sha256": sha,
         "files": len(files),
+        "parts": total_parts,
     }
     (PUBLIC / "download.json").write_text(json.dumps(info, ensure_ascii=False, indent=2), encoding="utf-8")
     return info
