@@ -173,7 +173,9 @@ func _dent(part: Part, center: Vector3, direction: Vector3, radius: float, depth
 		arrays[Mesh.ARRAY_VERTEX] = vertices
 		if not normals.is_empty():
 			arrays[Mesh.ARRAY_NORMAL] = normals
-		result.add_surface_from_arrays(source.surface_get_primitive_type(surface), arrays)
+		# Keep the original surface flags (compressed attributes and custom
+		# channels of the imported model), otherwise the new mesh is rejected.
+		result.add_surface_from_arrays(source.surface_get_primitive_type(surface), arrays, [], {}, source.surface_get_format(surface))
 		result.surface_set_material(surface, source.surface_get_material(surface))
 	_set_mesh(part.node, result)
 	part.node.material_overlay = part.overlay
