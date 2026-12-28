@@ -16,6 +16,9 @@ const PerformanceOverlayScript := preload("res://scripts/ui/performance_overlay.
 
 var _pause_menu: PauseMenu
 var _in_game := false
+## Dry look of the road material, remembered once (it survives scene reloads).
+static var _dry_color := Color(0, 0, 0, 0)
+static var _dry_roughness := 1.0
 
 
 func _ready() -> void:
@@ -36,6 +39,8 @@ func _ready() -> void:
 	_settings.closed.connect(_on_settings_closed)
 	_settings.traffic_changed.connect(_apply_traffic_settings)
 	_apply_traffic_settings()
+	_settings.road_changed.connect(_apply_road_surface)
+	_apply_road_surface()
 	if _performance_overlay_enabled():
 		var overlay: CanvasLayer = PerformanceOverlayScript.new()
 		overlay.name = "PerformanceOverlay"
@@ -52,6 +57,19 @@ func _performance_overlay_enabled() -> bool:
 
 func _apply_traffic_settings() -> void:
 	_traffic.apply_settings(GameSettings.get_density(), GameSettings.get_speed(), GameSettings.SPEED_SPREAD)
+
+
+## Wet asphalt looks darker and shinier.
+func _apply_road_surface() -> void:
+	var material := _road.road_material as StandardMaterial3D
+	if material == null:
+		return
+	if _dry_color.a == 0.0:
+		_dry_color = material.albedo_color
+		_dry_roughness = material.roughness
+	var wet := GameSettings.is_wet_road()
+	material.albedo_color = _dry_color.darkened(0.35) if wet else _dry_color
+	material.roughness = 0.22 if wet else _dry_roughness
 
 
 func _pause() -> void:

@@ -1,23 +1,33 @@
 class_name PlayerCar
 extends Node3D
-## Arcade-style car controller for the Dena Plus.
+## Driving physics of the Dena Plus (turbo saloon, about 1350 kg with driver):
+## power-limited engine, progressive pedals and tyres with a limited grip.
 ## The car drives on a flat plane (XZ). Forward is -Z. Steering input > 0 turns right.
 
 @export_group("Engine")
-## Top forward speed in metres per second (60 m/s = 216 km/h).
+## Hard speed cap in metres per second. Drag sets the real top speed (about 212 km/h).
 @export var max_speed: float = 60.0
 ## Top reverse speed in metres per second.
 @export var max_reverse_speed: float = 9.0
-## Forward acceleration at low speed in metres per second squared.
-@export var engine_acceleration: float = 11.0
-## Brake deceleration in metres per second squared.
-@export var brake_deceleration: float = 26.0
+## Wheel power divided by mass (W/kg). Sets acceleration at higher speeds.
+@export var power_to_mass: float = 65.0
+## Strongest acceleration the front tyres can deliver from low speed (m/s^2).
+@export var traction_acceleration: float = 3.7
+## Full brake deceleration on a dry road (m/s^2).
+@export var brake_deceleration: float = 10.5
 ## Reverse acceleration in metres per second squared.
-@export var reverse_acceleration: float = 5.0
-## Rolling resistance when neither pedal is pressed.
-@export var rolling_resistance: float = 0.4
-## Air drag coefficient when coasting (per second).
-@export var coast_drag: float = 0.03
+@export var reverse_acceleration: float = 3.0
+## Rolling resistance (m/s^2).
+@export var rolling_resistance: float = 0.13
+## Air drag: deceleration = air_drag * speed^2.
+@export var air_drag: float = 0.00028
+## Engine braking with the accelerator released (m/s^2), plus a part that
+## grows with speed.
+@export var engine_braking: float = 0.45
+@export var engine_braking_per_speed: float = 0.008
+## How fast the pedals go down and come back up (full travel per second).
+@export var pedal_press_rate: float = 3.5
+@export var pedal_release_rate: float = 8.0
 ## Half width of the asphalt in metres (16 m road -> 8.0).
 @export var road_half_width: float = 8.0
 ## How firmly sideways speed is taken away near the road edge (m/s^2).
@@ -31,15 +41,24 @@ extends Node3D
 @export var wheel_base: float = 2.65
 ## Maximum steering angle at low speed in radians.
 @export var low_speed_steer: float = 0.55
-## Maximum sideways acceleration in metres per second squared.
-## This limits the steering angle at high speed for stable handling.
-@export var max_lateral_accel: float = 11.0
-## How fast the steering wheel follows the input in radians per second.
-@export var steer_rate: float = 3.2
-## How fast the steering wheel returns to centre in radians per second.
+## Cornering asked for by full steering, at low and at high speed (m/s^2).
+## A little more at speed makes the car feel more alert there.
+@export var cornering_low_speed: float = 7.5
+@export var cornering_high_speed: float = 8.8
+## How fast the steering input builds and returns (full lock per second).
+@export var steer_rate: float = 3.0
 @export var steer_return_rate: float = 4.5
-## How strongly the tyres stop sideways sliding (per second).
-@export var lateral_grip: float = 14.0
+## Time the body needs to start turning, at low and high speed (seconds).
+@export var yaw_response_low: float = 0.08
+@export var yaw_response_high: float = 0.14
+## Total tyre grip on a dry road (m/s^2). Braking and cornering share it.
+@export var tyre_grip: float = 9.8
+## How stiffly the tyres remove sideways slip (per second).
+@export var lateral_grip: float = 11.0
+## Largest slide angle in degrees, so a slide is always catchable.
+@export var max_slip_angle: float = 7.0
+## Share of the dry grip that is left on a wet road.
+@export_range(0.3, 1.0, 0.05) var wet_grip_factor: float = 0.65
 @export_group("Nodes")
 ## Path to the CarVisuals node that animates the wheels.
 @export var visuals_path: NodePath
@@ -56,6 +75,16 @@ var _visuals: CarVisuals
 var _velocity: Vector2 = Vector2.ZERO
 var _yaw: float = 0.0
 var _steer: float = 0.0
+## Smoothed steering input, -1..1.
+var _steer_input: float = 0.0
+var _yaw_rate: float = 0.0
+var _throttle: float = 0.0
+var _brake: float = 0.0
+var _long_accel: float = 0.0
+var _lat_accel: float = 0.0
+var _engine: EngineAudio
+var _last_gear: int = 1
+var _shift_time: float = 0.0
 var _forward_speed: float = 0.0
 ## Heading change from a crash that is still to be applied (radians).
 var _crash_turn: float = 0.0
@@ -67,6 +96,7 @@ func _ready() -> void:
 	_visuals = get_node_or_null(visuals_path) as CarVisuals
 	if _visuals == null:
 		push_warning("PlayerCar: CarVisuals node not found at %s" % str(visuals_path))
+	_engine = get_node_or_null("EngineAudio") as EngineAudio
 
 
 func _physics_process(delta: float) -> void:
@@ -78,9 +108,12 @@ func _physics_process(delta: float) -> void:
 		brake = Input.get_action_strength("brake")
 		steer_input = Input.get_action_strength("steer_right") - Input.get_action_strength("steer_left")
 
+	_throttle = _move_pedal(_throttle, throttle, delta)
+	_brake = _move_pedal(_brake, brake, delta)
+	var grip := tyre_grip * _surface_factor()
+
 	_update_steering(steer_input, delta)
-	var yaw_rate := _forward_speed * tan(_steer) / wheel_base
-	_yaw -= yaw_rate * delta
+	_update_yaw(grip, delta)
 	var turn := _crash_turn * (1.0 - exp(-6.0 * delta))
 	_yaw += turn
 	_crash_turn -= turn
@@ -91,12 +124,22 @@ func _physics_process(delta: float) -> void:
 	var v_forward := _velocity.dot(forward)
 	var v_lateral := _velocity.dot(right)
 
-	v_forward = _apply_engine(v_forward, throttle, brake, delta)
-	# Tyres remove most of the sideways speed. Small slip stays for a natural feel.
-	v_lateral *= exp(-lateral_grip * delta)
+	var before := v_forward
+	v_forward = _apply_engine(v_forward, delta)
+	var accel := (v_forward - before) / delta
+	_long_accel = lerpf(_long_accel, accel, 1.0 - exp(-10.0 * delta))
+
+	# Tyres pull the velocity back to the heading, but only as hard as the grip
+	# allows. Hard braking uses part of the grip, so the car slides a little.
+	var side_grip := sqrt(maxf(grip * grip - accel * accel, grip * grip * 0.3))
+	var correction := v_lateral * (1.0 - exp(-lateral_grip * delta))
+	v_lateral -= clampf(correction, -side_grip * delta, side_grip * delta)
+	var max_slide := maxf(absf(v_forward) * tan(deg_to_rad(max_slip_angle)), 1.0)
+	v_lateral = clampf(v_lateral, -max_slide, max_slide)
 
 	_velocity = forward * v_forward + right * v_lateral
 	_forward_speed = v_forward
+	_lat_accel = lerpf(_lat_accel, v_forward * _yaw_rate, 1.0 - exp(-10.0 * delta))
 
 	# Sideways speed toward an edge fades to zero as the room runs out.
 	if _velocity.x != 0.0:
@@ -111,6 +154,8 @@ func _physics_process(delta: float) -> void:
 	clamp_to_road()
 
 	if _visuals != null:
+		var rpm := _engine.get_rpm() if _engine != null else 900.0
+		_visuals.set_body_load(_long_accel, _lat_accel, rpm)
 		_visuals.update_wheels(_forward_speed, _steer, delta)
 
 
@@ -129,6 +174,16 @@ func set_controls_enabled(enabled: bool) -> void:
 	controls_enabled = enabled
 	if not enabled:
 		_steer = 0.0
+		_steer_input = 0.0
+		_yaw_rate = 0.0
+		_throttle = 0.0
+		_brake = 0.0
+
+
+## Forward acceleration from the pedals and the engine (m/s^2), smoothed.
+## Negative while slowing down.
+func get_long_accel() -> float:
+	return _long_accel
 
 
 ## Current velocity on the road plane as Vector2(world X, world Z) in m/s.
@@ -202,33 +257,85 @@ func _guide_along_edge(v_forward: float, delta: float) -> void:
 	var sine := -side * allowed * travel_sign
 	var target := asin(sine) if cos(_yaw) >= 0.0 else PI - asin(sine)
 	var step := edge_align_rate * delta
-	_yaw += clampf(angle_difference(_yaw, target), -step, step)
+	var change := clampf(angle_difference(_yaw, target), -step, step)
+	_yaw += change
+	# Do not keep turning into the edge.
+	if change * _yaw_rate < 0.0:
+		_yaw_rate = 0.0
 
 
+func _surface_factor() -> float:
+	return wet_grip_factor if GameSettings.is_wet_road() else 1.0
+
+
+func _move_pedal(value: float, target: float, delta: float) -> float:
+	var rate := pedal_press_rate if target > value else pedal_release_rate
+	return move_toward(value, target, rate * delta)
+
+
+## Front wheel angle for full steering at this speed.
 func _steer_limit(speed: float) -> float:
 	var s := absf(speed)
 	if s < 1.0:
 		return low_speed_steer
-	var kinematic := atan(wheel_base * max_lateral_accel / (s * s))
+	var cornering := lerpf(cornering_low_speed, cornering_high_speed, clampf(s / 55.0, 0.0, 1.0))
+	var kinematic := atan(wheel_base * cornering / (s * s))
 	return clampf(kinematic, 0.004, low_speed_steer)
 
 
 func _update_steering(steer_input: float, delta: float) -> void:
-	var target := steer_input * _steer_limit(_forward_speed)
-	var rate := steer_rate if absf(steer_input) > 0.01 else steer_return_rate
-	_steer = move_toward(_steer, target, rate * delta)
+	var rate := steer_rate
+	if absf(steer_input) < 0.01 or steer_input * _steer_input < 0.0:
+		rate = steer_return_rate
+	_steer_input = move_toward(_steer_input, steer_input, rate * delta)
+	_steer = _steer_input * _steer_limit(_forward_speed)
 
 
-func _apply_engine(v_forward: float, throttle: float, brake: float, delta: float) -> float:
-	if throttle > 0.0:
-		var speed_fraction := clampf(v_forward / max_speed, 0.0, 1.0)
-		v_forward += engine_acceleration * throttle * (1.0 - speed_fraction * speed_fraction) * delta
-	if brake > 0.0:
+## The body turns toward what the steering asks for with a short delay, and
+## never faster than the tyres can hold.
+func _update_yaw(grip: float, delta: float) -> void:
+	var target := -_forward_speed * tan(_steer) / wheel_base
+	var speed := absf(_forward_speed)
+	if speed > 1.0:
+		var limit := grip * 0.97 / speed
+		target = clampf(target, -limit, limit)
+	var response := lerpf(yaw_response_low, yaw_response_high, clampf(speed / 50.0, 0.0, 1.0))
+	response /= _surface_factor()
+	_yaw_rate = lerpf(_yaw_rate, target, 1.0 - exp(-delta / response))
+	if speed < 0.2:
+		_yaw_rate = 0.0
+	_yaw += _yaw_rate * delta
+
+
+func _apply_engine(v_forward: float, delta: float) -> float:
+	var surface := _surface_factor()
+	var speed := absf(v_forward)
+	var resistance := rolling_resistance + air_drag * speed * speed
+
+	# A short drop in pull while the automatic gearbox changes up.
+	var gear := _engine.get_gear() if _engine != null else 1
+	if gear > _last_gear:
+		_shift_time = 0.25
+	_last_gear = gear
+	_shift_time = maxf(_shift_time - delta, 0.0)
+
+	if _throttle > 0.0 and v_forward > -0.3:
+		# Wet asphalt limits the pull at low speed, not the engine power.
+		var pull := minf(traction_acceleration * lerpf(1.0, surface, 0.7), power_to_mass / maxf(speed, 1.0))
+		if _shift_time > 0.0:
+			pull *= 0.4
+		v_forward += pull * _throttle * delta
+	elif _throttle > 0.0:
+		v_forward = minf(v_forward + brake_deceleration * surface * _throttle * delta, 0.0)
+
+	if _brake > 0.0:
 		if v_forward > 0.3:
-			v_forward = maxf(v_forward - brake_deceleration * brake * delta, 0.0)
+			v_forward = maxf(v_forward - brake_deceleration * surface * _brake * delta, 0.0)
 		else:
-			v_forward = maxf(v_forward - reverse_acceleration * brake * delta, -max_reverse_speed)
-	if throttle <= 0.0 and brake <= 0.0:
-		var coast := rolling_resistance + absf(v_forward) * coast_drag
-		v_forward = move_toward(v_forward, 0.0, coast * delta)
+			v_forward = maxf(v_forward - reverse_acceleration * _brake * delta, -max_reverse_speed)
+
+	var slowing := resistance
+	if _throttle <= 0.0:
+		slowing += engine_braking + engine_braking_per_speed * speed
+	v_forward = move_toward(v_forward, 0.0, slowing * delta)
 	return clampf(v_forward, -max_reverse_speed, max_speed)
