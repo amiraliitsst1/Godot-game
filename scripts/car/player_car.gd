@@ -18,10 +18,13 @@ extends Node3D
 @export var rolling_resistance: float = 0.4
 ## Air drag coefficient when coasting (per second).
 @export var coast_drag: float = 0.03
-## Extra deceleration when the car leaves the asphalt.
-@export var offroad_deceleration: float = 7.0
 ## Half width of the asphalt in metres (16 m road -> 8.0).
 @export var road_half_width: float = 8.0
+## How firmly sideways speed is taken away near the road edge (m/s^2).
+## Lower values start the soft stop farther from the edge.
+@export var edge_deceleration: float = 8.0
+## How fast the car turns to run along the edge (radians per second).
+@export var edge_align_rate: float = 4.0
 
 @export_group("Handling")
 ## Distance between front and rear axles in metres.
@@ -37,15 +40,16 @@ extends Node3D
 @export var steer_return_rate: float = 4.5
 ## How strongly the tyres stop sideways sliding (per second).
 @export var lateral_grip: float = 14.0
-## Grip multiplier when the car is off the asphalt.
-@export var offroad_grip_scale: float = 0.5
-
 @export_group("Nodes")
 ## Path to the CarVisuals node that animates the wheels.
 @export var visuals_path: NodePath
 
 ## False while the start menu is open: the pedals and steering are ignored.
 var controls_enabled := true
+
+## Body size used to keep the whole car on the asphalt.
+const BODY_HALF_WIDTH := 0.92
+const BODY_HALF_LENGTH := 2.2
 
 var _visuals: CarVisuals
 
@@ -75,32 +79,31 @@ func _physics_process(delta: float) -> void:
 	_update_steering(steer_input, delta)
 	var yaw_rate := _forward_speed * tan(_steer) / wheel_base
 	_yaw -= yaw_rate * delta
+	_guide_along_edge(_velocity.dot(Vector2(-sin(_yaw), -cos(_yaw))), delta)
 
 	var forward := Vector2(-sin(_yaw), -cos(_yaw))
 	var right := Vector2(cos(_yaw), -sin(_yaw))
 	var v_forward := _velocity.dot(forward)
 	var v_lateral := _velocity.dot(right)
-	var on_road := absf(global_position.x) <= road_half_width - 0.9
 
 	v_forward = _apply_engine(v_forward, throttle, brake, delta)
-	if not on_road:
-		# Sand slows forward motion and limits the reverse speed, but still
-		# lets the player reverse back onto the asphalt.
-		if v_forward > 0.0:
-			v_forward = move_toward(v_forward, 0.0, offroad_deceleration * delta)
-		else:
-			v_forward = move_toward(v_forward, 0.0, rolling_resistance * delta)
-
 	# Tyres remove most of the sideways speed. Small slip stays for a natural feel.
-	var grip := lateral_grip if on_road else lateral_grip * offroad_grip_scale
-	v_lateral *= exp(-grip * delta)
+	v_lateral *= exp(-lateral_grip * delta)
 
 	_velocity = forward * v_forward + right * v_lateral
 	_forward_speed = v_forward
 
+	# Sideways speed toward an edge fades to zero as the room runs out.
+	if _velocity.x != 0.0:
+		var side := signf(_velocity.x)
+		var room := maxf(_edge_limit() - side * global_position.x, 0.0)
+		var max_side_speed := sqrt(2.0 * edge_deceleration * room)
+		_velocity.x = side * minf(absf(_velocity.x), max_side_speed)
+
 	global_position.x += _velocity.x * delta
 	global_position.z += _velocity.y * delta
 	rotation.y = _yaw
+	clamp_to_road()
 
 	if _visuals != null:
 		_visuals.update_wheels(_forward_speed, _steer, delta)
@@ -132,6 +135,60 @@ func get_planar_velocity() -> Vector2:
 func apply_collision_impulse(impulse_xz: Vector2) -> void:
 	_velocity += Vector2(impulse_xz.x, impulse_xz.y)
 	_forward_speed = _velocity.dot(Vector2(-sin(_yaw), -cos(_yaw)))
+
+
+## Keeps the whole car on the asphalt. Also used after traffic collisions.
+## Returns how far the car was moved along X (0.0 when it was already inside).
+func clamp_to_road() -> float:
+	var limit := _edge_limit()
+	var x := global_position.x
+	var clamped := clampf(x, -limit, limit)
+	if clamped == x:
+		return 0.0
+	global_position.x = clamped
+	if _velocity.x * x > 0.0:
+		_velocity.x = 0.0
+	return clamped - x
+
+
+## Small effect of a pothole on the motion: a little speed is lost and the
+## heading is tugged slightly. side is -1 for a left wheel and +1 for a right one.
+func apply_road_bump(strength: float, side: float) -> void:
+	var s := clampf(strength, 0.0, 1.0)
+	_velocity *= 1.0 - 0.015 * s
+	if absf(_forward_speed) > 3.0:
+		_yaw -= side * 0.003 * s
+
+
+## The car visuals, used by the pothole system to drive the suspension.
+func get_visuals() -> CarVisuals:
+	return _visuals
+
+
+## Largest allowed |x| of the car centre at its current heading.
+func _edge_limit() -> float:
+	var extent := BODY_HALF_WIDTH * absf(cos(_yaw)) + BODY_HALF_LENGTH * absf(sin(_yaw))
+	return road_half_width - extent
+
+
+## Near an edge, turns a car that heads outward smoothly until it runs along
+## the road. Steering back toward the middle is never limited.
+func _guide_along_edge(v_forward: float, delta: float) -> void:
+	if absf(v_forward) < 0.5:
+		return
+	var travel_sign := signf(v_forward)
+	var travel_x := -sin(_yaw) * travel_sign
+	if travel_x == 0.0:
+		return
+	var side := signf(travel_x)
+	var room := maxf(_edge_limit() - side * global_position.x, 0.0)
+	var allowed := minf(sqrt(2.0 * edge_deceleration * room) / absf(v_forward), 1.0)
+	if absf(travel_x) <= allowed:
+		return
+	var sine := -side * allowed * travel_sign
+	var target := asin(sine) if cos(_yaw) >= 0.0 else PI - asin(sine)
+	var step := edge_align_rate * delta
+	_yaw += clampf(angle_difference(_yaw, target), -step, step)
 
 
 func _steer_limit(speed: float) -> float:

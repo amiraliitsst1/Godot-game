@@ -16,6 +16,7 @@ extends Node3D
 var _roll_angle: float = 0.0
 var _front_wheels: Array[Node3D] = []
 var _rear_wheels: Array[Node3D] = []
+var _suspension: CarSuspension
 
 
 func _ready() -> void:
@@ -24,6 +25,11 @@ func _ready() -> void:
 	_rear_wheels = _resolve([rear_left_wheel, rear_right_wheel])
 	if _front_wheels.size() < 2 or _rear_wheels.size() < 2:
 		push_warning("CarVisuals: some wheel nodes were not found. Check the wheel NodePaths.")
+	_suspension = CarSuspension.new()
+	var all_wheels: Array[Node3D] = []
+	all_wheels.append_array(_front_wheels)
+	all_wheels.append_array(_rear_wheels)
+	_suspension.setup(self, all_wheels)
 
 
 func _resolve(paths: Array) -> Array[Node3D]:
@@ -44,3 +50,11 @@ func update_wheels(speed: float, steer_angle: float, delta: float) -> void:
 		wheel.rotation = Vector3(_roll_angle, steer_rotation, 0.0)
 	for wheel in _rear_wheels:
 		wheel.rotation = Vector3(_roll_angle, 0.0, 0.0)
+	if _suspension != null:
+		_suspension.update(delta)
+
+
+## A wheel hit a pothole. front and left tell which wheel, strength is 0..1.
+func hit_bump(front: bool, left: bool, strength: float) -> void:
+	if _suspension != null:
+		_suspension.hit(front, left, strength)
