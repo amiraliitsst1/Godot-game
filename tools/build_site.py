@@ -35,18 +35,9 @@ SCREENSHOTS = [
     ("merged_settings.png", "merged_settings.jpg"),
 ]
 
-# Files and folders included in the downloadable project zip.
-ZIP_FILES = [
-    "project.godot",
-    "icon.svg",
-    "icon.svg.import",
-    "README.md",
-    "Sedaaye Manba Egzoz Beloochi _ 8 _ 128.mp3",
-    "Sedaaye Manba Egzoz Beloochi _ 8 _ 128.mp3.import",
-]
-ZIP_DIRS = ["assets", "scenes", "scripts", "shaders", "tools"]
-ZIP_SKIP_DIRS = {"__pycache__"}
-ZIP_SKIP_SUFFIXES = {".pyc", ".tmp"}
+# The zip contains the complete repository (all tracked files and new files),
+# except .git, .godot cache and the generated site-dist folder.
+ZIP_SKIP_PARTS = {".git", ".godot", "site-dist"}
 
 
 def git_value(*args: str, fallback: str) -> str:
@@ -82,22 +73,15 @@ def copy_site() -> None:
 def build_zip() -> dict:
     target = PUBLIC / "download" / "lai-keshi.zip"
     files: list[tuple[Path, str]] = []
-    for name in ZIP_FILES:
-        path = ROOT / name
-        if path.is_file():
-            files.append((path, name))
-    for folder in ZIP_DIRS:
-        base = ROOT / folder
-        if not base.is_dir():
+    out = subprocess.run(["git", "ls-files", "-co", "--exclude-standard", "-z"], cwd=ROOT,
+                         capture_output=True, text=True, check=True).stdout
+    for rel in sorted(set(p for p in out.split("\0") if p)):
+        path = ROOT / rel
+        if not path.is_file():
             continue
-        for path in sorted(base.rglob("*")):
-            if not path.is_file():
-                continue
-            if any(part in ZIP_SKIP_DIRS for part in path.parts):
-                continue
-            if path.suffix in ZIP_SKIP_SUFFIXES:
-                continue
-            files.append((path, str(path.relative_to(ROOT))))
+        if any(part in ZIP_SKIP_PARTS for part in path.parts):
+            continue
+        files.append((path, rel))
 
     with zipfile.ZipFile(target, "w", zipfile.ZIP_DEFLATED, compresslevel=6) as zf:
         for path, arc in files:
