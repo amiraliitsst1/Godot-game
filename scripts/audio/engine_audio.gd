@@ -67,6 +67,7 @@ var _throttle := 0.0
 var _brake := 0.0
 var _shift_cooldown := 0.0
 var _limiter_active := false
+var _shut_down := false
 
 # Short fades between the normal layers and the limiter loop (no clicks).
 var _engine_mix := 1.0
@@ -89,7 +90,33 @@ func _ready() -> void:
 	_apply_gains()
 
 
+## Stops every loop and drops the streams. The app calls this before it quits
+## so the audio playbacks are released and nothing is left at exit.
+func shutdown() -> void:
+	if _shut_down:
+		return
+	_shut_down = true
+	for player in _players:
+		_release_player(player)
+	_release_player(_limiter_player)
+
+
+func _exit_tree() -> void:
+	shutdown()
+	_players.clear()
+	_limiter_player = null
+
+
+func _release_player(player: AudioStreamPlayer) -> void:
+	if not is_instance_valid(player):
+		return
+	player.stop()
+	player.stream = null
+
+
 func _physics_process(delta: float) -> void:
+	if _shut_down:
+		return
 	var controls_on: bool = _car != null and _car.controls_enabled
 	if controls_on:
 		_throttle = clampf(Input.get_action_strength("accelerate"), 0.0, 1.0)
@@ -105,6 +132,8 @@ func _physics_process(delta: float) -> void:
 
 
 func _process(delta: float) -> void:
+	if _shut_down:
+		return
 	var engine_target := 0.0 if _limiter_active else 1.0
 	var limiter_target := 1.0 if _limiter_active else 0.0
 	_engine_mix = move_toward(_engine_mix, engine_target, delta / 0.025)

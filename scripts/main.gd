@@ -30,6 +30,7 @@ var _last_back := -10000
 var _exit_hint: CanvasLayer
 var _in_game := false
 var _mode := 0
+var _quitting := false
 ## Mode to start at once after the scene reloads (RESTART), or -1 for the menu.
 static var _restart_mode := -1
 ## Dry look of the road material, remembered once (it survives scene reloads).
@@ -38,6 +39,8 @@ static var _dry_roughness := 1.0
 
 
 func _ready() -> void:
+	# Quitting goes through _quit_game so the engine sound stops cleanly first.
+	get_tree().auto_accept_quit = false
 	_hud.visible = false
 	_player.set_controls_enabled(false)
 	_traffic.stop()
@@ -125,8 +128,12 @@ func _leave_garage() -> void:
 ## The Android back button goes one step back and never closes the game by
 ## accident (application/config/quit_on_go_back is off).
 func _notification(what: int) -> void:
-	if what == NOTIFICATION_WM_GO_BACK_REQUEST and is_node_ready():
+	if not is_node_ready():
+		return
+	if what == NOTIFICATION_WM_GO_BACK_REQUEST:
 		_go_back()
+	elif what == NOTIFICATION_WM_CLOSE_REQUEST:
+		_quit_game()
 
 
 func _go_back() -> void:
@@ -145,10 +152,23 @@ func _go_back() -> void:
 	elif _main_menu.is_open():
 		# Leaving takes two presses within two seconds.
 		if Time.get_ticks_msec() - _last_back < 2000:
-			get_tree().quit()
+			_quit_game()
 		else:
 			_last_back = Time.get_ticks_msec()
 			_show_exit_hint()
+
+
+## Stops the engine sound first, then leaves. The short wait lets the audio
+## server release the playing streams, so the app exits with no leaked audio.
+func _quit_game() -> void:
+	if _quitting:
+		return
+	_quitting = true
+	var engine := _player.get_node_or_null("EngineAudio") as EngineAudio
+	if engine != null:
+		engine.shutdown()
+	await get_tree().create_timer(0.15).timeout
+	get_tree().quit()
 
 
 func _show_exit_hint() -> void:
