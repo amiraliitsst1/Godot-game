@@ -6,16 +6,16 @@ extends Node3D
 ## The car drives on a flat plane (XZ). Forward is -Z. Steering input > 0 turns right.
 
 @export_group("Engine")
-## Top speed in metres per second (about 252 km/h).
-@export var max_speed: float = 70.0
+## Top speed in metres per second (about 288 km/h).
+@export var max_speed: float = 80.0
 ## Top reverse speed in metres per second.
 @export var max_reverse_speed: float = 9.0
 ## Wheel power divided by mass (W/kg). Sets acceleration at higher speeds.
-@export var power_to_mass: float = 170.0
+@export var power_to_mass: float = 270.0
 ## Strongest acceleration the front tyres can deliver from low speed (m/s^2).
-@export var traction_acceleration: float = 7.5
+@export var traction_acceleration: float = 11.0
 ## Full brake deceleration on a dry road (m/s^2).
-@export var brake_deceleration: float = 16.0
+@export var brake_deceleration: float = 20.0
 ## Reverse acceleration in metres per second squared.
 @export var reverse_acceleration: float = 3.0
 ## Rolling resistance (m/s^2).
@@ -33,9 +33,9 @@ extends Node3D
 @export var road_half_width: float = 8.0
 ## How firmly sideways speed is taken away near the road edge (m/s^2).
 ## Lower values start the soft stop farther from the edge.
-@export var edge_deceleration: float = 20.0
+@export var edge_deceleration: float = 90.0
 ## How fast the car turns to run along the edge (radians per second).
-@export var edge_align_rate: float = 5.0
+@export var edge_align_rate: float = 9.0
 
 @export_group("Handling")
 ## Distance between front and rear axles in metres.
@@ -44,25 +44,25 @@ extends Node3D
 @export var low_speed_steer: float = 0.55
 ## Cornering asked for by full steering, at low and at high speed (m/s^2).
 ## A little more at speed makes the car feel more alert there.
-@export var cornering_low_speed: float = 15.0
-@export var cornering_high_speed: float = 18.0
+@export var cornering_low_speed: float = 120.0
+@export var cornering_high_speed: float = 140.0
 ## How fast the steering input builds and returns (full lock per second).
-@export var steer_rate: float = 8.0
-@export var steer_return_rate: float = 12.0
+@export var steer_rate: float = 30.0
+@export var steer_return_rate: float = 30.0
 ## Time the body needs to start turning, at low and high speed (seconds).
-@export var yaw_response_low: float = 0.045
-@export var yaw_response_high: float = 0.06
+@export var yaw_response_low: float = 0.018
+@export var yaw_response_high: float = 0.022
 ## Total tyre grip on a dry road (m/s^2). Braking and cornering share it.
-@export var tyre_grip: float = 22.0
+@export var tyre_grip: float = 160.0
 ## How stiffly the tyres remove sideways slip (per second).
-@export var lateral_grip: float = 18.0
+@export var lateral_grip: float = 45.0
 ## Largest slide angle in degrees, so a slide is always catchable.
 @export var max_slip_angle: float = 7.0
 ## Sideways speed (m/s) reached while a steering button is held. It limits the
 ## heading angle, so lane changes feel the same at any speed and never spin.
-@export var max_side_speed: float = 10.5
+@export var max_side_speed: float = 15.0
 ## How quickly the car straightens along the road when steering is released.
-@export var straighten_rate: float = 14.0
+@export var straighten_rate: float = 26.0
 ## Largest slide angle while drifting (brake and steer together), in degrees.
 @export var drift_slip_angle: float = 16.0
 ## Below this speed (m/s) braking and steering do not start a drift.
@@ -79,8 +79,10 @@ var controls_enabled := true
 ## Body size used to keep the whole car on the asphalt.
 const BODY_HALF_WIDTH := 0.92
 const BODY_HALF_LENGTH := 2.2
-## Largest heading angle to the road at low speed (about 40 degrees).
-const MAX_HEADING_SINE := 0.64
+## Largest heading angle to the road at low speed (about 27 degrees).
+const MAX_HEADING_SINE := 0.45
+## How firmly the heading is eased into its limit (per second).
+const HEADING_LIMIT_GAIN := 22.0
 
 var _visuals: CarVisuals
 
@@ -327,8 +329,8 @@ func _update_yaw(grip: float, delta: float) -> void:
 			target = clampf(-heading * straighten_rate, -limit, limit)
 		elif absf(heading) < PI * 0.5:
 			# Ease into the heading limit instead of hitting it.
-			target = clampf(target, minf((-heading_limit - heading) * 12.0, 0.0),
-					maxf((heading_limit - heading) * 12.0, 0.0))
+			target = clampf(target, minf((-heading_limit - heading) * HEADING_LIMIT_GAIN, 0.0),
+					maxf((heading_limit - heading) * HEADING_LIMIT_GAIN, 0.0))
 			target = clampf(target, -limit, limit)
 	var response := lerpf(yaw_response_low, yaw_response_high, clampf(speed / 60.0, 0.0, 1.0))
 	response /= _surface_factor()
