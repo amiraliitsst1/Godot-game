@@ -172,9 +172,18 @@ func _on_player_crashed(_contact: Vector2, _push: Vector2, _severity: float) -> 
 	_in_game = false
 	_score.end_run()
 	_player.set_controls_enabled(false)
+	# Everything stops where it crashed. The player car still updates, so the
+	# dents and the suspension jolt are shown.
+	_traffic.set_physics_process(false)
+	_halt_player.call_deferred()
 	_release_controls()
 	_hud.visible = false
 	get_tree().create_timer(CRASH_VIEW_TIME).timeout.connect(_show_game_over)
+
+
+## Runs after the collision response of this tick has been applied.
+func _halt_player() -> void:
+	_player.apply_collision_impulse(-_player.get_planar_velocity())
 
 
 func _show_game_over() -> void:

@@ -29,7 +29,7 @@ func _ready() -> void:
 	grid.add_theme_constant_override("h_separation", 60)
 	grid.add_theme_constant_override("v_separation", 6)
 	column.add_child(grid)
-	_score_value = _row(grid, "SCORE", 40)
+	_score_value = _row(grid, "FINAL SCORE", 40)
 	_best_value = _row(grid, "BEST SCORE", 28)
 	_distance_value = _row(grid, "DISTANCE", 28)
 	_combo_value = _row(grid, "MAX COMBO", 28)
@@ -49,7 +49,7 @@ func _ready() -> void:
 func open(score: int, best: int, metres: float, combo: int, new_record: bool) -> void:
 	_score_value.text = str(score)
 	_best_value.text = str(best)
-	_distance_value.text = "%.2f km" % (metres / 1000.0)
+	_distance_value.text = ScoreManager.format_distance(metres)
 	_combo_value.text = str(combo)
 	_record_label.visible = new_record
 	_root.visible = true

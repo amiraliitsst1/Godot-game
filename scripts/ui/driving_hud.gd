@@ -6,7 +6,7 @@ extends Control
 
 const GAUGE_SIZE := Vector2(200.0, 180.0)
 const CARD_SIZE := Vector2(250.0, 112.0)
-const SCORE_SIZE := Vector2(380.0, 96.0)
+const SCORE_SIZE := Vector2(440.0, 96.0)
 ## Seconds a "+points" message stays on screen.
 const POPUP_TIME := 1.1
 const MAX_KMH := 240.0
@@ -33,7 +33,7 @@ func set_score(manager: ScoreManager) -> void:
 
 
 func _on_scored(text: String, points: int) -> void:
-	_popup_text = "%s  +%d" % [text, points]
+	_popup_text = "%s  +%d  (x%.1f)" % [text, points, _score.get_multiplier()]
 	_popup_left = POPUP_TIME
 
 
@@ -70,10 +70,11 @@ func _draw_score(origin: Vector2) -> void:
 	_left(origin + Vector2(20, 85), "BEST SCORE  %d" % _score.best_score, 14, UiTheme.WARM)
 
 	var combo_color := UiTheme.WARM if _score.combo > 1 else (UiTheme.TEXT if _score.combo == 1 else UiTheme.MUTED)
-	_text(origin + Vector2(308, 24), "COMBO", 14, UiTheme.MUTED)
-	_text(origin + Vector2(308, 62), str(_score.combo), 36, combo_color)
-	_text(origin + Vector2(308, 80), "x%.1f" % _score.get_multiplier(), 16, combo_color)
-	var bar := Rect2(origin + Vector2(260, 85), Vector2(96, 5))
+	_text(origin + Vector2(268, 24), "COMBO", 14, UiTheme.MUTED)
+	_text(origin + Vector2(268, 66), str(_score.combo), 36, combo_color)
+	_text(origin + Vector2(374, 24), "MULTIPLIER", 14, UiTheme.MUTED)
+	_text(origin + Vector2(374, 64), "x%.1f" % _score.get_multiplier(), 30, combo_color)
+	var bar := Rect2(origin + Vector2(232, 81), Vector2(188, 5))
 	draw_rect(bar, Color(1, 1, 1, 0.14))
 	bar.size.x *= _score.combo_left / ScoreManager.COMBO_TIME
 	draw_rect(bar, UiTheme.WARM)
@@ -122,7 +123,7 @@ func _draw_card(origin: Vector2) -> void:
 	draw_style_box(_card_style(), Rect2(origin, CARD_SIZE))
 	_left(origin + Vector2(18, 28), mode_name, 17, UiTheme.WARM)
 	var metres := _score.distance if _score != null else 0.0
-	_left(origin + Vector2(18, 65), "%.2f km" % (metres / 1000.0), 30, UiTheme.TEXT)
+	_left(origin + Vector2(18, 65), ScoreManager.format_distance(metres), 30, UiTheme.TEXT)
 	_left(origin + Vector2(160, 27), "DISTANCE", 13, UiTheme.MUTED)
 	var visuals := _player.get_visuals()
 	var damage := visuals.get_damage() if visuals != null else 0.0
