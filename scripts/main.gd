@@ -1,8 +1,8 @@
 extends Node3D
 ## Main scene flow.
-## A new game starts with the traffic direction menu. The player car, the
-## driving controls and the traffic stay off until the player picks ONE-WAY
-## or TWO-WAY TRAFFIC.
+## The game opens on the main menu (PLAY, GARAGE, SETTINGS). PLAY leads to the
+## traffic direction menu. The player car, the driving controls and the traffic
+## stay off until the player picks ONE-WAY or TWO-WAY TRAFFIC.
 
 @onready var _road: RoadManager = $RoadManager
 @onready var _player: PlayerCar = $PlayerCar
@@ -14,8 +14,20 @@ extends Node3D
 const PERF_SETTING := "lai_keshi/show_performance"
 const PerformanceOverlayScript := preload("res://scripts/ui/performance_overlay.gd")
 
+## Time the crash is shown before the result screen (seconds).
+const CRASH_VIEW_TIME := 1.0
+
 var _pause_menu: PauseMenu
+var _score: ScoreManager
+var _game_over: GameOverScreen
+var _main_menu: MainMenu
+var _garage: Garage
+## Car that was loaded into the scene.
+var _loaded_car := ""
 var _in_game := false
+var _mode := 0
+## Mode to start at once after the scene reloads (RESTART), or -1 for the menu.
+static var _restart_mode := -1
 ## Dry look of the road material, remembered once (it survives scene reloads).
 static var _dry_color := Color(0, 0, 0, 0)
 static var _dry_roughness := 1.0
@@ -34,6 +46,17 @@ func _ready() -> void:
 	_pause_menu.resume_requested.connect(_resume)
 	_pause_menu.settings_requested.connect(_settings.open)
 	_pause_menu.main_menu_requested.connect(_to_main_menu)
+	_score = ScoreManager.new()
+	_score.name = "ScoreManager"
+	add_child(_score)
+	_score.setup(_player, _traffic)
+	_hud.set_score(_score)
+	_game_over = GameOverScreen.new()
+	_game_over.name = "GameOverScreen"
+	add_child(_game_over)
+	_game_over.restart_requested.connect(_restart)
+	_game_over.main_menu_requested.connect(_to_main_menu)
+	_traffic.player_crashed.connect(_on_player_crashed)
 	_hud.pause_pressed.connect(_pause)
 	_hud.settings_pressed.connect(_open_settings_while_driving)
 	_settings.closed.connect(_on_settings_closed)
@@ -45,7 +68,53 @@ func _ready() -> void:
 		var overlay: CanvasLayer = PerformanceOverlayScript.new()
 		overlay.name = "PerformanceOverlay"
 		add_child(overlay)
+	_loaded_car = CarCatalog.selected_id()
+	_main_menu = MainMenu.new()
+	_main_menu.name = "MainMenu"
+	add_child(_main_menu)
+	_main_menu.play_requested.connect(_open_direction_menu)
+	_main_menu.garage_requested.connect(_open_garage)
+	_main_menu.settings_requested.connect(_settings.open)
+	_garage = Garage.new()
+	_garage.name = "Garage"
+	add_child(_garage)
+	_garage.back_requested.connect(_leave_garage)
+	_menu.back_requested.connect(_back_to_main_menu)
+	_menu.close()
+	if _restart_mode >= 0:
+		var mode := _restart_mode
+		_restart_mode = -1
+		_on_direction_selected(mode)
+	else:
+		_open_main_menu()
+
+
+func _open_main_menu() -> void:
+	_main_menu.open(_score.load_best(), String(CarCatalog.get_car(_loaded_car)["name"]))
+
+
+func _open_direction_menu() -> void:
+	_main_menu.close()
 	_menu.open()
+
+
+func _back_to_main_menu() -> void:
+	_menu.close()
+	_open_main_menu()
+
+
+func _open_garage() -> void:
+	_main_menu.close()
+	_garage.open(_player.max_speed * 3.6)
+
+
+func _leave_garage() -> void:
+	_garage.close()
+	# A newly selected car is loaded by building the scene again.
+	if CarCatalog.selected_id() != _loaded_car:
+		_reload()
+	else:
+		_open_main_menu()
 
 
 ## On-device frame measurement: enable the project setting or pass -- --perf.
@@ -86,9 +155,36 @@ func _open_settings_while_driving() -> void:
 
 func _freeze() -> void:
 	get_tree().paused = true
+	_release_controls()
+	_hud.visible = false
+
+
+func _release_controls() -> void:
 	for action in ["accelerate", "brake", "steer_left", "steer_right"]:
 		Input.action_release(action)
+
+
+## Any crash ends the run at once: no more control and no more points. The
+## impact stays visible for a moment, then the result screen appears.
+func _on_player_crashed(_contact: Vector2, _push: Vector2, _severity: float) -> void:
+	if not _in_game:
+		return
+	_in_game = false
+	_score.end_run()
+	_player.set_controls_enabled(false)
+	_release_controls()
 	_hud.visible = false
+	get_tree().create_timer(CRASH_VIEW_TIME).timeout.connect(_show_game_over)
+
+
+func _show_game_over() -> void:
+	get_tree().paused = true
+	_game_over.open(_score.score, _score.best_score, _score.distance, _score.best_combo, _score.new_record)
+
+
+func _restart() -> void:
+	_restart_mode = _mode
+	_reload()
 
 
 func _resume() -> void:
@@ -106,6 +202,12 @@ func _on_settings_closed() -> void:
 
 ## Starting over also repairs the car and clears the road.
 func _to_main_menu() -> void:
+	_reload()
+
+
+func _reload() -> void:
+	# Leaving a run from the pause menu still keeps a new record.
+	_score.end_run()
 	get_tree().paused = false
 	get_tree().reload_current_scene()
 
@@ -117,7 +219,9 @@ func _on_direction_selected(mode: int) -> void:
 		# player starts in the first lane of their side of the road (lane 2).
 		_player.global_position.x = _road.get_lane_center(2)
 	_in_game = true
+	_mode = mode
 	_hud.set_mode_name("TWO-WAY" if mode == TrafficManager.Mode.TWO_WAY else "ONE-WAY")
 	_hud.visible = true
 	_player.set_controls_enabled(true)
 	_traffic.start(mode)
+	_score.start_run()

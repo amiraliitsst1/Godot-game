@@ -1,6 +1,7 @@
 class_name CarVisuals
 extends Node3D
-## Animates the wheels of the Dena Plus model.
+## Animates the wheels of the player car model (the Dena Plus, or the car chosen
+## in the garage).
 ## This node holds the FBX model rotated 180 degrees, so in this node's space
 ## the car front points to +Z. Steering right is a negative Y rotation here.
 
@@ -22,9 +23,10 @@ var _lights: DenaLights
 
 
 func _ready() -> void:
-	CarMaterials.apply_to(self, body_color)
-	_front_wheels = _resolve([front_left_wheel, front_right_wheel])
-	_rear_wheels = _resolve([rear_left_wheel, rear_right_wheel])
+	if not _load_garage_car():
+		CarMaterials.apply_to(self, body_color)
+		_front_wheels = _resolve([front_left_wheel, front_right_wheel])
+		_rear_wheels = _resolve([rear_left_wheel, rear_right_wheel])
 	if _front_wheels.size() < 2 or _rear_wheels.size() < 2:
 		push_warning("CarVisuals: some wheel nodes were not found. Check the wheel NodePaths.")
 	_suspension = CarSuspension.new()
@@ -36,6 +38,33 @@ func _ready() -> void:
 		_lights = DenaLights.install(self, _suspension.get_body())
 		_damage = CarDamage.new()
 		_damage.setup(self, _suspension.get_body())
+
+
+## Replaces the Dena Plus model with the car saved in the garage. Returns false
+## (keeping the Dena) when the Dena is chosen or the other model cannot be used.
+## Only the looks change; the driving physics is the same for every car.
+func _load_garage_car() -> bool:
+	var id := CarCatalog.selected_id()
+	if id == CarCatalog.DEFAULT_ID:
+		return false
+	var model := CarCatalog.build_model(id)
+	if model == null:
+		return false
+	add_child(model)
+	var wheels := CarCatalog.make_wheels(model, self)
+	if wheels.size() < 4:
+		push_warning("CarVisuals: wheels of car '%s' not found, using the Dena Plus." % id)
+		remove_child(model)
+		model.queue_free()
+		return false
+	var dena := get_node_or_null("DenaModel")
+	if dena != null:
+		remove_child(dena)
+		dena.queue_free()
+	_front_wheels = [wheels[0], wheels[1]]
+	_rear_wheels = [wheels[2], wheels[3]]
+	wheel_radius = maxf(to_local(wheels[0].global_position).y, 0.2)
+	return true
 
 
 func _resolve(paths: Array) -> Array[Node3D]:
