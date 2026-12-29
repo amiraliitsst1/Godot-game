@@ -88,13 +88,15 @@ extends Node3D
 ## False while the start menu is open: the pedals and steering are ignored.
 var controls_enabled := true
 
-## Body size used to keep the whole car on the asphalt.
-const BODY_HALF_WIDTH := 0.92
-const BODY_HALF_LENGTH := 2.2
 ## Largest heading angle to the road at low speed (about 27 degrees).
 const MAX_HEADING_SINE := 0.45
 ## How firmly the heading is eased into its limit (per second).
 const HEADING_LIMIT_GAIN := 22.0
+
+## Half size of the body of the chosen car, used for the road edge and every
+## collision.
+var half_width := CarCatalog.DENA_HALF_SIZE.x
+var half_length := CarCatalog.DENA_HALF_SIZE.y
 
 var _visuals: CarVisuals
 
@@ -132,6 +134,35 @@ func _ready() -> void:
 	if _visuals == null:
 		push_warning("PlayerCar: CarVisuals node not found at %s" % str(visuals_path))
 	_engine = get_node_or_null("EngineAudio") as EngineAudio
+	# CarVisuals is ready first, so it knows which model was really loaded.
+	var id := _visuals.car_id if _visuals != null else CarCatalog.DEFAULT_ID
+	apply_car(id)
+	if _engine != null:
+		var car := CarCatalog.get_car(id)
+		_engine.apply_car(float(car["pitch"]), float(car["volume_db"]), float(car["speed"]))
+
+
+## Scales this car's settings to the performance of one garage car. Call once.
+func apply_car(id: String) -> void:
+	var car := CarCatalog.get_car(id)
+	max_speed *= float(car["speed"])
+	power_to_mass *= float(car["power"])
+	traction_acceleration *= float(car["traction"])
+	brake_deceleration *= float(car["brake"])
+	var handling := float(car["handling"])
+	max_side_speed *= handling
+	cornering_low_speed *= handling
+	cornering_high_speed *= handling
+	tyre_grip *= handling
+	lateral_grip *= handling
+	steer_rate *= handling
+	steer_return_rate *= handling
+	straighten_rate *= handling
+	yaw_response_low /= handling
+	yaw_response_high /= handling
+	var size := CarCatalog.half_size(id)
+	half_width = size.x
+	half_length = size.y
 
 
 func _physics_process(delta: float) -> void:
@@ -300,7 +331,7 @@ func apply_road_bump(strength: float, side: float) -> void:
 ## Swerve after a crash. A hit away from the middle of the car turns it more.
 ## The change is small and fades quickly, so the player keeps control.
 func apply_crash_deflection(contact: Vector2, push: Vector2, severity: float) -> void:
-	var arm := Vector2(contact.x * BODY_HALF_WIDTH, contact.y * BODY_HALF_LENGTH)
+	var arm := Vector2(contact.x * half_width, contact.y * half_length)
 	var torque := arm.y * push.x - arm.x * push.y
 	var turn := clampf(torque / 1.5, -1.0, 1.0) * 0.07 - push.x * 0.02
 	_crash_turn = clampf(_crash_turn + turn * severity, -0.1, 0.1)
@@ -313,7 +344,7 @@ func get_visuals() -> CarVisuals:
 
 ## Largest allowed |x| of the car centre at its current heading.
 func _edge_limit() -> float:
-	var extent := BODY_HALF_WIDTH * absf(cos(_yaw)) + BODY_HALF_LENGTH * absf(sin(_yaw))
+	var extent := half_width * absf(cos(_yaw)) + half_length * absf(sin(_yaw))
 	return road_half_width - extent
 
 

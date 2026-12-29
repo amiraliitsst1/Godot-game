@@ -20,9 +20,12 @@ var _count_label: Label
 var _speed_label: Label
 var _select_button: Button
 var _bars: Array[ProgressBar] = []
+var _swatches: Array[Button] = []
+## Cars still to build in the background, one per frame.
+var _warm: Array[String] = []
+var _load_ms := 0.0
 var _index := 0
 var _idle := 0.0
-var _top_speed_kmh := 0.0
 
 
 func _ready() -> void:
@@ -30,14 +33,20 @@ func _ready() -> void:
 	set_process(false)
 
 
-func open(top_speed_kmh: float) -> void:
+func open() -> void:
 	close()
-	_top_speed_kmh = top_speed_kmh
 	_index = CarCatalog.index_of(CarCatalog.selected_id())
 	_build()
 	# The road behind is hidden, so do not render it.
 	get_viewport().disable_3d = true
 	_show_car()
+	# The other models are prepared while the player looks at the first one.
+	# The Dena is left out: its lamps are built on the platform.
+	_warm.clear()
+	for car in CarCatalog.CARS:
+		var id := String(car["id"])
+		if id != CarCatalog.DEFAULT_ID and not _models.has(id):
+			_warm.append(id)
 	set_process(true)
 
 
@@ -55,6 +64,8 @@ func close() -> void:
 	_root = null
 	_model = null
 	_bars.clear()
+	_swatches.clear()
+	_warm.clear()
 
 
 func is_open() -> bool:
@@ -63,6 +74,12 @@ func is_open() -> bool:
 
 func _process(delta: float) -> void:
 	_idle += delta
+	if _idle > 0.5 and not _warm.is_empty():
+		var id: String = _warm.pop_back()
+		if not _models.has(id):
+			var model := CarCatalog.build_model(id)
+			if model != null:
+				_models[id] = model
 	if _idle > 2.5:
 		_turntable.rotate_y(AUTO_SPIN * delta)
 
@@ -71,14 +88,24 @@ func _show_car() -> void:
 	var car: Dictionary = CarCatalog.CARS[_index]
 	if _model != null:
 		_turntable.remove_child(_model)
-	_model = _get_model(String(car["id"]))
+	var id := String(car["id"])
+	var started := Time.get_ticks_usec()
+	_model = _get_model(id)
+	_load_ms = (Time.get_ticks_usec() - started) / 1000.0
+	print("[load] garage car %s: %.1f ms" % [id, _load_ms])
 	_name_label.text = String(car["name"])
 	_count_label.text = "%d / %d" % [_index + 1, CarCatalog.CARS.size()]
-	_speed_label.text = "TOP SPEED  %d km/h" % int(round(_top_speed_kmh))
+	if OS.is_debug_build():
+		# Timings for testing on a phone; not shown in release builds.
+		_count_label.text += "   (load %.0f ms, game %.0f ms)" % [_load_ms, CarVisuals.last_load_ms]
+	var stats := CarCatalog.stats(id)
+	_speed_label.text = "TOP %d km/h  -  0-100 in %.1f s" % [
+			int(round(float(stats["top_kmh"]))), float(stats["time_100"])]
 	var keys := ["speed", "accel", "handling"]
 	for i in 3:
-		create_tween().tween_property(_bars[i], "value", float(car[keys[i]]), 0.3)
+		create_tween().tween_property(_bars[i], "value", float(stats[keys[i]]), 0.3)
 	_refresh_select()
+	_refresh_swatches()
 
 
 ## Puts the car on the platform. A car is built only once, so going back and
@@ -108,6 +135,25 @@ func _refresh_select() -> void:
 func _step(direction: int) -> void:
 	_index = posmod(_index + direction, CarCatalog.CARS.size())
 	_show_car()
+
+
+func _refresh_swatches() -> void:
+	var chosen := CarCatalog.color_index(String(CarCatalog.CARS[_index]["id"]))
+	for i in _swatches.size():
+		var style := _flat(CarCatalog.color_of(i))
+		style.set_corner_radius_all(32)
+		style.set_border_width_all(6 if i == chosen else 2)
+		style.border_color = UiTheme.WARM if i == chosen else Color(1, 1, 1, 0.45)
+		for state in ["normal", "hover", "pressed"]:
+			_swatches[i].add_theme_stylebox_override(state, style)
+
+
+func _pick_color(index: int) -> void:
+	var id := String(CarCatalog.CARS[_index]["id"])
+	CarCatalog.set_color(id, index)
+	if _model != null:
+		CarCatalog.paint(_model, id)
+	_refresh_swatches()
 
 
 func _select() -> void:
@@ -175,7 +221,7 @@ func _build_world(view: SubViewport) -> void:
 	var camera := Camera3D.new()
 	camera.fov = 38.0
 	view.add_child(camera)
-	camera.look_at_from_position(Vector3(0.7, 2.2, 7.4), Vector3(0.7, 0.45, 0.0))
+	camera.look_at_from_position(Vector3(0.7, 2.2, 7.4), Vector3(0.7, 0.15, 0.0))
 	camera.current = true
 
 	var floor_material := _material(Color(0.09, 0.1, 0.12), 0.25)
@@ -262,7 +308,21 @@ func _build_ui() -> void:
 		_bars.append(bar)
 	_speed_label = UiTheme.label("", 18, UiTheme.WARM)
 	stats.add_child(_speed_label)
-	_place(panel, Control.PRESET_CENTER_RIGHT, Vector2(-310.0 - safe.z, -150.0))
+	_place(panel, Control.PRESET_CENTER_RIGHT, Vector2(-380.0 - safe.z, -150.0))
+
+	var colors := HBoxContainer.new()
+	colors.add_theme_constant_override("separation", 10)
+	_swatches.clear()
+	for i in CarCatalog.COLOR_COUNT:
+		var swatch := Button.new()
+		swatch.name = "ColorButton%d" % i
+		swatch.custom_minimum_size = Vector2(64, 64)
+		swatch.focus_mode = Control.FOCUS_NONE
+		swatch.pressed.connect(_pick_color.bind(i))
+		colors.add_child(swatch)
+		_swatches.append(swatch)
+	# Width: ten 64 px swatches and nine gaps.
+	_place(colors, Control.PRESET_CENTER_BOTTOM, Vector2(-365.0, -206.0 - safe.w))
 
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 22)

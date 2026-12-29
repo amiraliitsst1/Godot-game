@@ -52,6 +52,11 @@ const LAYER_TRIMS := [1.0, 1.45, 1.6, 2.1]
 const LIMITER_TRIM := 1.8
 
 var _car: PlayerCar
+## Sound character of the chosen car: the same recording, pitched and trimmed.
+var _car_pitch := 1.0
+var _car_gain := 1.0
+## Gear speeds follow the top speed of the car.
+var _gear_scale := 1.0
 
 var _players: Array[AudioStreamPlayer] = []
 var _limiter_player: AudioStreamPlayer
@@ -111,6 +116,15 @@ func _process(delta: float) -> void:
 	_apply_gains()
 
 
+## pitch and volume_db shape the sound; speed_scale stretches the gears.
+func apply_car(pitch: float, volume_db: float, speed_scale: float) -> void:
+	_car_pitch = pitch
+	_car_gain = db_to_linear(volume_db)
+	_gear_scale = speed_scale
+	_update_pitch()
+	_apply_gains()
+
+
 # --- Public state (used by tests and tuning tools) -------------------------
 
 func get_rpm() -> float:
@@ -149,7 +163,7 @@ func get_layer_weights() -> Array[float]:
 ## Current linear gains of the layers (after volume setting and fades).
 func get_layer_gains() -> Array[float]:
 	var weights := _layer_weights(_rpm)
-	var master := AudioSettings.get_engine_gain()
+	var master := AudioSettings.get_engine_gain() * _car_gain
 	var load_gain := _load_gain()
 	var gains: Array[float] = []
 	for i in 4:
@@ -158,7 +172,7 @@ func get_layer_gains() -> Array[float]:
 
 
 func get_limiter_gain() -> float:
-	return LIMITER_TRIM * _limiter_mix * AudioSettings.get_engine_gain()
+	return LIMITER_TRIM * _limiter_mix * AudioSettings.get_engine_gain() * _car_gain
 
 
 # --- Tachometer model ------------------------------------------------------
@@ -171,7 +185,7 @@ func _update_rpm(speed: float, delta: float) -> void:
 		rolling = IDLE_RPM + clampf(absf(speed) / MAX_REVERSE_SPEED, 0.0, 1.0) * 2600.0
 	else:
 		_update_gear(speed, delta)
-		var top_speed: float = float(GEAR_TOP_SPEED[_gear])
+		var top_speed: float = float(GEAR_TOP_SPEED[_gear]) * _gear_scale
 		rolling = IDLE_RPM + clampf(speed / top_speed, 0.0, 1.06) * (REDLINE_RPM - IDLE_RPM)
 
 	# Lifting the throttle lets the engine drop below the wheel speed (like an
@@ -215,7 +229,7 @@ func _update_gear(speed: float, delta: float) -> void:
 	if _gear > 1:
 		var down_rpm := lerpf(1700.0, 3300.0, _throttle)
 		if _rpm <= down_rpm:
-			var lower_top: float = float(GEAR_TOP_SPEED[_gear - 1])
+			var lower_top: float = float(GEAR_TOP_SPEED[_gear - 1]) * _gear_scale
 			var lower_rolling := IDLE_RPM + clampf(speed / lower_top, 0.0, 1.06) * (REDLINE_RPM - IDLE_RPM)
 			# Never shift down into a gear that would immediately shift up again.
 			if lower_rolling < up_rpm - 400.0:
@@ -245,14 +259,14 @@ func _update_pitch() -> void:
 	var refs := [REF_IDLE, REF_MID, REF_MIDHIGH, REF_HIGH]
 	for i in 4:
 		var ref := float(refs[i])
-		_players[i].pitch_scale = clampf(_rpm / ref, 0.2, 3.0)
+		_players[i].pitch_scale = clampf(_rpm / ref, 0.2, 3.0) * _car_pitch
 	if _limiter_player != null:
-		_limiter_player.pitch_scale = clampf(_rpm / REF_LIMITER, 0.85, 1.15)
+		_limiter_player.pitch_scale = clampf(_rpm / REF_LIMITER, 0.85, 1.15) * _car_pitch
 
 
 func _apply_gains() -> void:
 	var weights := _layer_weights(_rpm)
-	var master := AudioSettings.get_engine_gain()
+	var master := AudioSettings.get_engine_gain() * _car_gain
 	var load_gain := _load_gain()
 	for i in 4:
 		var gain := float(weights[i]) * float(LAYER_TRIMS[i]) * load_gain * _engine_mix * master

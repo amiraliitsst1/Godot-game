@@ -37,6 +37,12 @@ const REAR_HULL: Array[Vector2] = [
 	Vector2(-0.214, 0.008), Vector2(-0.250, -0.060),
 ]
 
+## Geometry is the same every time, so it is worked out once per app run and
+## reused after a restart and in the garage. Materials stay per car.
+static var _mesh_cache: Dictionary = {}  # node name -> [ArrayMesh, keys]
+static var _trim_cache: Dictionary = {}  # mesh name -> [ArrayMesh, surfaces]
+static var _hit_cache: Dictionary = {}  # (u, v, front) -> [point, normal]
+
 var _mats: Dictionary = {}
 var _front_tris: Array = []
 var _rear_tris: Array = []
@@ -269,8 +275,19 @@ func _trim_old_mesh(mi: MeshInstance3D, inv: Transform3D, drop_boxes: Array) -> 
 	var mesh := mi.mesh as ArrayMesh
 	if mesh == null:
 		return
+	var cache_key := String(mi.name)
+	if _trim_cache.has(cache_key):
+		var cached: Array = _trim_cache[cache_key]
+		var materials: Array = []
+		for s in cached[1]:
+			materials.append(mi.get_active_material(s))
+		mi.mesh = cached[0]
+		for i in materials.size():
+			mi.set_surface_override_material(i, materials[i])
+		return
 	var xf := inv * mi.global_transform
 	var result := ArrayMesh.new()
+	var kept_surfaces: Array = []
 	for s in mesh.get_surface_count():
 		var arr := mesh.surface_get_arrays(s)
 		var verts: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
@@ -322,6 +339,8 @@ func _trim_old_mesh(mi: MeshInstance3D, inv: Transform3D, drop_boxes: Array) -> 
 			arrays[Mesh.ARRAY_TANGENT] = nt
 		result.add_surface_from_arrays(mesh.surface_get_primitive_type(s), arrays)
 		result.surface_set_material(result.get_surface_count() - 1, mi.get_active_material(s))
+		kept_surfaces.append(s)
+	_trim_cache[cache_key] = [result, kept_surfaces]
 	mi.mesh = result
 	for s in result.get_surface_count():
 		mi.set_surface_override_material(s, result.surface_get_material(s))
@@ -473,7 +492,18 @@ func _set_frame(origin: Vector3, u: Vector3, n: Vector3, tris: Array, bucket: Di
 	# (u, v) counter-clockwise matches Godot's clockwise front face either for
 	# the left lamp or for the right lamp, depending on the plane handedness.
 	var hand_positive: bool = u.cross(UP).dot(n) > 0.0
+	# The area each lens triangle covers in (u, v). A ray along -n can only
+	# hit a triangle whose area holds the point, so the others are skipped.
+	var areas: Array[Rect2] = []
+	for tri in tris:
+		var first: Vector3 = tri[0] - origin
+		var area := Rect2(first.dot(u), first.y, 0.0, 0.0)
+		for k in [1, 2]:
+			var corner: Vector3 = tri[k] - origin
+			area = area.expand(Vector2(corner.dot(u), corner.y))
+		areas.append(area.grow(0.002))
 	_frame = {
+		"areas": areas, "front": origin == FRONT_ORIGIN,
 		"origin": origin, "u": u, "n": n, "tris": tris, "side": side,
 		"buckets": bucket, "reverse": hand_positive == (side > 0),
 	}
@@ -500,6 +530,18 @@ func _ray_tri(o: Vector3, d: Vector3, a: Vector3, b: Vector3, c: Vector3) -> flo
 
 ## Intersection of the lamp plane with the original lens shell.
 func _hit(u: float, v: float) -> Vector3:
+	# Both sides and neighbouring triangles ask for the same points.
+	var key := Vector3(u, v, 1.0 if _frame.front else 0.0)
+	if _hit_cache.has(key):
+		var known: Array = _hit_cache[key]
+		_last_normal = known[1]
+		return known[0]
+	var point := _find_hit(u, v)
+	_hit_cache[key] = [point, _last_normal]
+	return point
+
+
+func _find_hit(u: float, v: float) -> Vector3:
 	var origin: Vector3 = _frame.origin
 	var u_axis: Vector3 = _frame.u
 	var n_axis: Vector3 = _frame.n
@@ -509,7 +551,13 @@ func _hit(u: float, v: float) -> Vector3:
 	var best := 1e20
 	var best_tri: Array = []
 	_last_normal = n_axis
-	for tri in _frame.tris:
+	var areas: Array[Rect2] = _frame.areas
+	var tris: Array = _frame.tris
+	var at := Vector2(u, v)
+	for i in tris.size():
+		if not areas[i].has_point(at):
+			continue
+		var tri: Array = tris[i]
 		var t := _ray_tri(ray_o, ray_d, tri[0], tri[1], tri[2])
 		if t > 0.0 and t < best:
 			best = t
@@ -786,6 +834,8 @@ func _flat_tri(bk: Bucket, side: int, p0: Vector3, p1: Vector3, p2: Vector3) -> 
 # ---------------------------------------------------------------- front lamp
 
 func _build_front(side: int) -> void:
+	if _add_cached("FrontLeft" if side > 0 else "FrontRight"):
+		return
 	var buckets := {}
 	_set_frame(FRONT_ORIGIN, FRONT_U, FRONT_N, _front_tris, buckets, side)
 	var hull := _v2(FRONT_HULL)
@@ -868,6 +918,8 @@ func _build_front(side: int) -> void:
 # ---------------------------------------------------------------- rear lamp
 
 func _build_rear(side: int) -> void:
+	if _add_cached("RearLeft" if side > 0 else "RearRight"):
+		return
 	var buckets := {}
 	_set_frame(REAR_ORIGIN, REAR_U, REAR_N, _rear_tris, buckets, side)
 	var hull := _v2(REAR_HULL)
@@ -940,6 +992,7 @@ func _build_rear(side: int) -> void:
 
 func _commit(node_name: String, buckets: Dictionary) -> void:
 	var mesh := ArrayMesh.new()
+	var keys := PackedStringArray()
 	var order := ["lens_front", "lens_rear", "black", "satin", "chrome", "reflector", "projector", "core", "bulb", "drl", "backing", "band", "frame_red", "led_red", "led_glow", "panel_silver", "panel_dot", "panel_glass"]
 	for key in order:
 		if not buckets.has(key):
@@ -953,7 +1006,21 @@ func _commit(node_name: String, buckets: Dictionary) -> void:
 		arrays[Mesh.ARRAY_NORMAL] = bk.normals
 		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
 		mesh.surface_set_material(mesh.get_surface_count() - 1, _mats[key])
+		keys.append(key)
+	_mesh_cache[node_name] = [mesh, keys]
+	_add_cached(node_name)
+
+
+## Adds an already built lamp with this car's own materials.
+func _add_cached(node_name: String) -> bool:
+	if not _mesh_cache.has(node_name):
+		return false
+	var cached: Array = _mesh_cache[node_name]
 	var mi := MeshInstance3D.new()
 	mi.name = node_name
-	mi.mesh = mesh
+	mi.mesh = cached[0]
+	var keys: PackedStringArray = cached[1]
+	for i in keys.size():
+		mi.set_surface_override_material(i, _mats[keys[i]])
 	add_child(mi)
+	return true

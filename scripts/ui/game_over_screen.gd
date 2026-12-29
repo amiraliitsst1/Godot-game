@@ -55,6 +55,10 @@ func open(score: int, best: int, metres: float, combo: int, new_record: bool) ->
 	_root.visible = true
 
 
+func is_open() -> bool:
+	return _root.visible
+
+
 func _row(grid: GridContainer, title: String, size: int) -> Label:
 	var name_label := UiTheme.label(title, 22, UiTheme.MUTED, false)
 	name_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT

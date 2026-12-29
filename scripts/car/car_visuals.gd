@@ -14,6 +14,11 @@ extends Node3D
 @export var rear_left_wheel: NodePath
 @export var rear_right_wheel: NodePath
 
+## Id of the car model that is really loaded.
+var car_id := CarCatalog.DEFAULT_ID
+## Time the last car took to build, for on-device measurement.
+static var last_load_ms := 0.0
+
 var _roll_angle: float = 0.0
 var _front_wheels: Array[Node3D] = []
 var _rear_wheels: Array[Node3D] = []
@@ -23,9 +28,11 @@ var _lights: DenaLights
 
 
 func _ready() -> void:
+	var started := Time.get_ticks_usec()
 	var uses_dena := not _load_garage_car()
 	if uses_dena:
 		CarMaterials.apply_to(self, body_color)
+		CarCatalog.paint(self, CarCatalog.DEFAULT_ID)
 		_front_wheels = _resolve([front_left_wheel, front_right_wheel])
 		_rear_wheels = _resolve([rear_left_wheel, rear_right_wheel])
 	if _front_wheels.size() < 2 or _rear_wheels.size() < 2:
@@ -41,6 +48,8 @@ func _ready() -> void:
 			_lights = DenaLights.install(self, _suspension.get_body())
 		_damage = CarDamage.new()
 		_damage.setup(self, _suspension.get_body())
+	last_load_ms = (Time.get_ticks_usec() - started) / 1000.0
+	print("[load] player car %s: %.1f ms" % [car_id, last_load_ms])
 
 
 ## Replaces the Dena Plus model with the car saved in the garage. Returns false
@@ -67,6 +76,7 @@ func _load_garage_car() -> bool:
 	_front_wheels = [wheels[0], wheels[1]]
 	_rear_wheels = [wheels[2], wheels[3]]
 	wheel_radius = maxf(to_local(wheels[0].global_position).y, 0.2)
+	car_id = id
 	return true
 
 

@@ -24,6 +24,10 @@ var _main_menu: MainMenu
 var _garage: Garage
 ## Car that was loaded into the scene.
 var _loaded_car := ""
+var _loaded_color := 0
+## When BACK was last pressed on the main menu (ms).
+var _last_back := -10000
+var _exit_hint: CanvasLayer
 var _in_game := false
 var _mode := 0
 ## Mode to start at once after the scene reloads (RESTART), or -1 for the menu.
@@ -69,6 +73,7 @@ func _ready() -> void:
 		overlay.name = "PerformanceOverlay"
 		add_child(overlay)
 	_loaded_car = CarCatalog.selected_id()
+	_loaded_color = CarCatalog.color_index(_loaded_car)
 	_main_menu = MainMenu.new()
 	_main_menu.name = "MainMenu"
 	add_child(_main_menu)
@@ -105,16 +110,62 @@ func _back_to_main_menu() -> void:
 
 func _open_garage() -> void:
 	_main_menu.close()
-	_garage.open(_player.max_speed * 3.6)
+	_garage.open()
 
 
 func _leave_garage() -> void:
 	_garage.close()
-	# A newly selected car is loaded by building the scene again.
-	if CarCatalog.selected_id() != _loaded_car:
+	# A new car or colour is loaded by building the scene again.
+	if CarCatalog.selected_id() != _loaded_car or CarCatalog.color_index(_loaded_car) != _loaded_color:
 		_reload()
 	else:
 		_open_main_menu()
+
+
+## The Android back button goes one step back and never closes the game by
+## accident (application/config/quit_on_go_back is off).
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_WM_GO_BACK_REQUEST and is_node_ready():
+		_go_back()
+
+
+func _go_back() -> void:
+	if _settings.is_open():
+		_settings.close()
+	elif _garage.is_open():
+		_leave_garage()
+	elif _game_over.is_open():
+		_to_main_menu()
+	elif _pause_menu.is_open():
+		_resume()
+	elif _in_game:
+		_pause()
+	elif _menu.is_open():
+		_back_to_main_menu()
+	elif _main_menu.is_open():
+		# Leaving takes two presses within two seconds.
+		if Time.get_ticks_msec() - _last_back < 2000:
+			get_tree().quit()
+		else:
+			_last_back = Time.get_ticks_msec()
+			_show_exit_hint()
+
+
+func _show_exit_hint() -> void:
+	if is_instance_valid(_exit_hint):
+		_exit_hint.queue_free()
+	var layer := CanvasLayer.new()
+	layer.layer = 30
+	add_child(layer)
+	_exit_hint = layer
+	var label := UiTheme.label("Press BACK again to exit", 26, UiTheme.WARM)
+	label.add_theme_color_override("font_outline_color", Color.BLACK)
+	label.add_theme_constant_override("outline_size", 8)
+	layer.add_child(label)
+	label.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
+	label.offset_top = -70.0
+	# The connection is dropped by itself if the hint was already replaced.
+	get_tree().create_timer(2.0).timeout.connect(layer.queue_free)
 
 
 ## On-device frame measurement: enable the project setting or pass -- --perf.

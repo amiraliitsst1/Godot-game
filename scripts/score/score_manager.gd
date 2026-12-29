@@ -30,8 +30,6 @@ const TOUCH_ROOM := 0.03
 const COMBO_TIME := 4.0
 const COMBO_STEP := 0.5
 const MAX_MULTIPLIER := 5.0
-const PLAYER_HALF_WIDTH := 0.92
-const PLAYER_HALF_LENGTH := 2.2
 ## A car that jumps farther than this in one tick was recycled.
 const RECYCLE_JUMP := 15.0
 
@@ -145,7 +143,7 @@ func _physics_process(delta: float) -> void:
 func _check_cars() -> void:
 	var player_center := Vector2(_player.global_position.x, _player.global_position.z)
 	var player_yaw := _player.rotation.y
-	var player_half := Vector2(PLAYER_HALF_WIDTH, PLAYER_HALF_LENGTH)
+	var player_half := Vector2(_player.half_width, _player.half_length)
 	# Only cars that are still on the road are kept, so a pooled car that comes
 	# back later starts fresh.
 	var tracks := {}
@@ -159,7 +157,7 @@ func _check_cars() -> void:
 		tracks[id] = track
 		track["ahead"] = ahead
 
-		var reach := car.half_length + PLAYER_HALF_LENGTH
+		var reach := car.half_length + _player.half_length
 		if ahead > reach:
 			track["armed"] = true
 			track["room"] = INF

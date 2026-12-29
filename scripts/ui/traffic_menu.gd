@@ -33,6 +33,10 @@ func close() -> void:
 	_root.visible = false
 
 
+func is_open() -> bool:
+	return _root.visible
+
+
 func _build() -> void:
 	_root = Control.new()
 	_root.name = "MenuRoot"

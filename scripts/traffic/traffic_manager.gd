@@ -76,10 +76,8 @@ const STOPPED_GAP := 8.0
 const RETURN_DELAY := 1.5
 const RETURN_TIMEOUT := 20.0
 const RETURN_BIAS := 0.4
-## Player collision box and mass (from the Dena Plus model bounds).
+## Player mass. The collision box comes from the chosen car (PlayerCar).
 const PLAYER_MASS := 1350.0
-const PLAYER_HALF_WIDTH := 0.92
-const PLAYER_HALF_LENGTH := 2.2
 const COLLISION_RESTITUTION := 0.25
 ## Closing speed in m/s where damage starts and where it is at its worst.
 const CRASH_MIN_SPEED := 1.0
@@ -116,8 +114,6 @@ func _ready() -> void:
 	_rng.randomize()
 	_proxy.is_player = true
 	_proxy.direction = 1
-	_proxy.half_width = PLAYER_HALF_WIDTH
-	_proxy.half_length = PLAYER_HALF_LENGTH
 
 
 func _exit_tree() -> void:
@@ -136,6 +132,8 @@ func start(mode: int) -> void:
 	_last_paint = Color(-1.0, -1.0, -1.0)
 	if _player == null:
 		return
+	_proxy.half_width = _player.half_width
+	_proxy.half_length = _player.half_length
 	_update_proxy()
 	_prefill()
 
@@ -848,9 +846,9 @@ func _report_crash(car: TrafficCar, normal: Vector2, impact_speed: float) -> voi
 	var push := Vector2(normal.dot(right), normal.dot(back))
 
 	# The middle of the stretch where both cars overlap, moved to the hit side.
-	var x := (maxf(-PLAYER_HALF_WIDTH, other.x - car.half_width) + minf(PLAYER_HALF_WIDTH, other.x + car.half_width)) * 0.5
-	var z := (maxf(-PLAYER_HALF_LENGTH, other.y - car.half_length) + minf(PLAYER_HALF_LENGTH, other.y + car.half_length)) * 0.5
-	var contact := Vector2(x / PLAYER_HALF_WIDTH, z / PLAYER_HALF_LENGTH)
+	var x := (maxf(-_player.half_width, other.x - car.half_width) + minf(_player.half_width, other.x + car.half_width)) * 0.5
+	var z := (maxf(-_player.half_length, other.y - car.half_length) + minf(_player.half_length, other.y + car.half_length)) * 0.5
+	var contact := Vector2(x / _player.half_width, z / _player.half_length)
 	if absf(push.x) > absf(push.y):
 		contact.x = -signf(push.x)
 	else:
@@ -871,7 +869,7 @@ func _collide_with_player() -> void:
 	var player_pos := _player.global_position
 	var player_center := Vector2(player_pos.x, player_pos.z)
 	var player_yaw := _player.rotation.y
-	var player_half := Vector2(PLAYER_HALF_WIDTH, PLAYER_HALF_LENGTH)
+	var player_half := Vector2(_player.half_width, _player.half_length)
 	var inv_player := 1.0 / PLAYER_MASS
 
 	for car in _active:
