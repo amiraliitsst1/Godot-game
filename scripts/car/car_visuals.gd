@@ -18,6 +18,7 @@ var _front_wheels: Array[Node3D] = []
 var _rear_wheels: Array[Node3D] = []
 var _suspension: CarSuspension
 var _damage: CarDamage
+var _lights: DenaLights
 
 
 func _ready() -> void:
@@ -32,6 +33,7 @@ func _ready() -> void:
 	all_wheels.append_array(_rear_wheels)
 	_suspension.setup(self, all_wheels)
 	if _suspension.get_body() != null:
+		_lights = DenaLights.install(self, _suspension.get_body())
 		_damage = CarDamage.new()
 		_damage.setup(self, _suspension.get_body())
 
@@ -58,6 +60,18 @@ func update_wheels(speed: float, steer_angle: float, delta: float) -> void:
 		_suspension.update(delta)
 	if _damage != null:
 		_damage.process()
+
+
+## Switches the head, running and tail lamps on or off.
+func set_lights(on: bool) -> void:
+	if _lights != null:
+		_lights.set_lights(on)
+
+
+## Brightens the tail lamp LEDs while the brake pedal is pressed.
+func set_brake(on: bool) -> void:
+	if _lights != null:
+		_lights.set_brake(on)
 
 
 ## Forces on the body for squat, dive, roll and engine tremble.

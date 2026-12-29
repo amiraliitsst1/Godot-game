@@ -156,6 +156,7 @@ func _physics_process(delta: float) -> void:
 	if _visuals != null:
 		var rpm := _engine.get_rpm() if _engine != null else 900.0
 		_visuals.set_body_load(_long_accel, _lat_accel, rpm)
+		_visuals.set_brake(_brake > 0.08)
 		_visuals.update_wheels(_forward_speed, _steer, delta)
 
 
@@ -172,12 +173,16 @@ func get_speed_kmh() -> float:
 ## Enables or disables the pedals and steering. Used by the start menu.
 func set_controls_enabled(enabled: bool) -> void:
 	controls_enabled = enabled
+	if _visuals != null:
+		_visuals.set_lights(enabled)
 	if not enabled:
 		_steer = 0.0
 		_steer_input = 0.0
 		_yaw_rate = 0.0
 		_throttle = 0.0
 		_brake = 0.0
+		if _visuals != null:
+			_visuals.set_brake(false)
 
 
 ## Forward acceleration from the pedals and the engine (m/s^2), smoothed.
