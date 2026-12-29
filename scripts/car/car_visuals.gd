@@ -23,7 +23,8 @@ var _lights: DenaLights
 
 
 func _ready() -> void:
-	if not _load_garage_car():
+	var uses_dena := not _load_garage_car()
+	if uses_dena:
 		CarMaterials.apply_to(self, body_color)
 		_front_wheels = _resolve([front_left_wheel, front_right_wheel])
 		_rear_wheels = _resolve([rear_left_wheel, rear_right_wheel])
@@ -35,7 +36,9 @@ func _ready() -> void:
 	all_wheels.append_array(_rear_wheels)
 	_suspension.setup(self, all_wheels)
 	if _suspension.get_body() != null:
-		_lights = DenaLights.install(self, _suspension.get_body())
+		# The detailed lamps only fit the Dena Plus body.
+		if uses_dena:
+			_lights = DenaLights.install(self, _suspension.get_body())
 		_damage = CarDamage.new()
 		_damage.setup(self, _suspension.get_body())
 

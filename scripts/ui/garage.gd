@@ -13,6 +13,8 @@ const PLATFORM_HEIGHT := 0.14
 var _root: Control
 var _turntable: Node3D
 var _model: Node3D
+## Cars already built while the garage is open, by car id.
+var _models: Dictionary = {}
 var _name_label: Label
 var _count_label: Label
 var _speed_label: Label
@@ -44,6 +46,11 @@ func close() -> void:
 	if _root == null:
 		return
 	get_viewport().disable_3d = false
+	# The car on the platform is freed with the screen; the others are not in it.
+	for model: Node3D in _models.values():
+		if model.get_parent() == null:
+			model.queue_free()
+	_models.clear()
 	_root.queue_free()
 	_root = null
 	_model = null
@@ -64,10 +71,7 @@ func _show_car() -> void:
 	var car: Dictionary = CarCatalog.CARS[_index]
 	if _model != null:
 		_turntable.remove_child(_model)
-		_model.queue_free()
-	_model = CarCatalog.build_model(String(car["id"]))
-	if _model != null:
-		_turntable.add_child(_model)
+	_model = _get_model(String(car["id"]))
 	_name_label.text = String(car["name"])
 	_count_label.text = "%d / %d" % [_index + 1, CarCatalog.CARS.size()]
 	_speed_label.text = "TOP SPEED  %d km/h" % int(round(_top_speed_kmh))
@@ -75,6 +79,24 @@ func _show_car() -> void:
 	for i in 3:
 		create_tween().tween_property(_bars[i], "value", float(car[keys[i]]), 0.3)
 	_refresh_select()
+
+
+## Puts the car on the platform. A car is built only once, so going back and
+## forth stays smooth on a phone.
+func _get_model(id: String) -> Node3D:
+	if _models.has(id):
+		var cached: Node3D = _models[id]
+		_turntable.add_child(cached)
+		return cached
+	var model := CarCatalog.build_model(id)
+	if model == null:
+		return null
+	_turntable.add_child(model)
+	_models[id] = model
+	if id == CarCatalog.DEFAULT_ID:
+		# The same detailed lamps the Dena Plus has on the road.
+		DenaLights.install(_turntable, model).set_lights(true)
+	return model
 
 
 func _refresh_select() -> void:
