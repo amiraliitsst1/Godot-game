@@ -1,8 +1,8 @@
 extends Node3D
 ## Main scene flow.
-## A new game starts with the traffic direction menu. The player car, the
-## driving controls and the traffic stay off until the player picks ONE-WAY
-## or TWO-WAY TRAFFIC.
+## The game opens on the main menu (PLAY, GARAGE, SETTINGS). PLAY leads to the
+## traffic direction menu. The player car, the driving controls and the traffic
+## stay off until the player picks ONE-WAY or TWO-WAY TRAFFIC.
 
 @onready var _road: RoadManager = $RoadManager
 @onready var _player: PlayerCar = $PlayerCar
@@ -20,6 +20,10 @@ const CRASH_VIEW_TIME := 1.0
 var _pause_menu: PauseMenu
 var _score: ScoreManager
 var _game_over: GameOverScreen
+var _main_menu: MainMenu
+var _garage: Garage
+## Car that was loaded into the scene.
+var _loaded_car := ""
 var _in_game := false
 var _mode := 0
 ## Mode to start at once after the scene reloads (RESTART), or -1 for the menu.
@@ -64,12 +68,53 @@ func _ready() -> void:
 		var overlay: CanvasLayer = PerformanceOverlayScript.new()
 		overlay.name = "PerformanceOverlay"
 		add_child(overlay)
+	_loaded_car = CarCatalog.selected_id()
+	_main_menu = MainMenu.new()
+	_main_menu.name = "MainMenu"
+	add_child(_main_menu)
+	_main_menu.play_requested.connect(_open_direction_menu)
+	_main_menu.garage_requested.connect(_open_garage)
+	_main_menu.settings_requested.connect(_settings.open)
+	_garage = Garage.new()
+	_garage.name = "Garage"
+	add_child(_garage)
+	_garage.back_requested.connect(_leave_garage)
+	_menu.back_requested.connect(_back_to_main_menu)
+	_menu.close()
 	if _restart_mode >= 0:
 		var mode := _restart_mode
 		_restart_mode = -1
 		_on_direction_selected(mode)
 	else:
-		_menu.open()
+		_open_main_menu()
+
+
+func _open_main_menu() -> void:
+	_main_menu.open(_score.load_best(), String(CarCatalog.get_car(_loaded_car)["name"]))
+
+
+func _open_direction_menu() -> void:
+	_main_menu.close()
+	_menu.open()
+
+
+func _back_to_main_menu() -> void:
+	_menu.close()
+	_open_main_menu()
+
+
+func _open_garage() -> void:
+	_main_menu.close()
+	_garage.open(_player.max_speed * 3.6)
+
+
+func _leave_garage() -> void:
+	_garage.close()
+	# A newly selected car is loaded by building the scene again.
+	if CarCatalog.selected_id() != _loaded_car:
+		_reload()
+	else:
+		_open_main_menu()
 
 
 ## On-device frame measurement: enable the project setting or pass -- --perf.

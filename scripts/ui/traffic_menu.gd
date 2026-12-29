@@ -1,10 +1,11 @@
 class_name TrafficMenu
 extends CanvasLayer
-## Main menu shown before every new game. The player must choose the traffic
-## direction before the game starts.
+## Shown after PLAY. The player must choose the traffic direction before the
+## game starts.
 
 signal direction_selected(mode: int)
 signal settings_requested
+signal back_requested
 
 const ONE_WAY := 0
 const TWO_WAY := 1
@@ -50,9 +51,15 @@ func _build() -> void:
 	_one_way_button.pressed.connect(_select.bind(ONE_WAY))
 	_two_way_button.pressed.connect(_select.bind(TWO_WAY))
 
-	var settings := UiTheme.button("SettingsButton", "SETTINGS", "dark", Vector2(690, 70), "gear")
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 30)
+	column.add_child(row)
+	var back := UiTheme.button("BackButton", "BACK", "dark", Vector2(210, 70), "home")
+	back.pressed.connect(back_requested.emit)
+	row.add_child(back)
+	var settings := UiTheme.button("SettingsButton", "SETTINGS", "dark", Vector2(450, 70), "gear")
 	settings.pressed.connect(settings_requested.emit)
-	column.add_child(settings)
+	row.add_child(settings)
 
 
 func _add_card(parent: Control, node_name: String, title: String, color: String, icon_name: String, info: String) -> Button:
