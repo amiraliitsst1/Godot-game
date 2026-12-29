@@ -1,7 +1,7 @@
 class_name PlayerCar
 extends Node3D
-## Arcade driving physics of the Dena Plus, tuned for quick, sporty weaving:
-## strong power-limited engine, very fast steering, high but limited tyre grip,
+## Arcade driving physics of the Dena Plus, tuned for smooth, sporty driving:
+## strong power-limited engine, realistic steering speed, high but limited tyre grip,
 ## self-straightening, a short slide when steering flips quickly and a light
 ## controlled drift on hard turns or while braking and steering.
 ## The car drives on a flat plane (XZ). Forward is -Z. Steering input > 0 turns right.
@@ -44,15 +44,16 @@ extends Node3D
 ## Maximum steering angle at low speed in radians.
 @export var low_speed_steer: float = 0.55
 ## Cornering asked for by full steering, at low and at high speed (m/s^2).
-## A little more at speed makes the car feel more alert there.
-@export var cornering_low_speed: float = 125.0
-@export var cornering_high_speed: float = 160.0
+## About 0.6 to 1.0 g, like a normal road car making a quick lane change.
+@export var cornering_low_speed: float = 10.0
+@export var cornering_high_speed: float = 6.0
 ## How fast the steering input builds and returns (full lock per second).
-@export var steer_rate: float = 55.0
-@export var steer_return_rate: float = 50.0
+## Full lock takes about 0.2 s, full return about 0.15 s, like real hands.
+@export var steer_rate: float = 5.0
+@export var steer_return_rate: float = 6.5
 ## Time the body needs to start turning, at low and high speed (seconds).
-@export var yaw_response_low: float = 0.014
-@export var yaw_response_high: float = 0.016
+@export var yaw_response_low: float = 0.075
+@export var yaw_response_high: float = 0.10
 ## Total tyre grip on a dry road (m/s^2). Braking and cornering share it.
 @export var tyre_grip: float = 165.0
 ## How stiffly the tyres remove sideways slip (per second).
@@ -88,8 +89,8 @@ extends Node3D
 ## False while the start menu is open: the pedals and steering are ignored.
 var controls_enabled := true
 
-## Largest heading angle to the road at low speed (about 27 degrees).
-const MAX_HEADING_SINE := 0.45
+## Largest heading angle to the road without drift (about 13 degrees).
+const MAX_HEADING_SINE := 0.22
 ## How firmly the heading is eased into its limit (per second).
 const HEADING_LIMIT_GAIN := 22.0
 
@@ -183,12 +184,12 @@ func _physics_process(delta: float) -> void:
 	else:
 		_steer_hold = 0.0
 	var brake_drift := _brake > 0.5 and absf(steer_input) > 0.4 and _forward_speed > drift_min_speed
-	var hard_turn := absf(steer_input) > 0.6 and _forward_speed > drift_min_speed * 1.35 and _steer_hold > 0.28
+	var hard_turn := absf(steer_input) > 0.6 and _forward_speed > drift_min_speed * 1.35 and _steer_hold > 0.75
 	var drift_target := 0.0
 	if brake_drift:
 		drift_target = 1.0
 	elif hard_turn:
-		drift_target = hard_turn_drift * clampf((_steer_hold - 0.28) / 0.45, 0.0, 1.0)
+		drift_target = hard_turn_drift * clampf((_steer_hold - 0.75) / 0.6, 0.0, 1.0)
 	var drift_rate := 7.0 if drift_target > _drift else 3.0
 	_drift = move_toward(_drift, drift_target, drift_rate * delta)
 
@@ -198,7 +199,7 @@ func _physics_process(delta: float) -> void:
 	_prev_steer = steer_input
 	var steer_change := steer_input - prev_steer
 	var speed_share := clampf((_forward_speed - drift_min_speed) / 18.0, 0.0, 1.0)
-	if absf(steer_change) > 0.2 and speed_share > 0.0:
+	if absf(steer_change) > 0.05 and speed_share > 0.0:
 		var flip_boost := 1.35 if steer_input * prev_steer < 0.0 else 1.0
 		_slide = minf(_slide + absf(steer_change) * speed_share * 0.55 * flip_boost, 1.0)
 	_slide = move_toward(_slide, 0.0, 2.2 * delta)
@@ -415,7 +416,10 @@ func _update_yaw(grip: float, delta: float) -> void:
 		var heading_limit := asin(minf(side_speed / speed, minf(heading_sine, 0.66)))
 		var heading := wrapf(_yaw, -PI, PI)
 		if absf(_steer_input) < 0.05 and _forward_speed > 3.0 and absf(heading) < PI * 0.5:
-			target = clampf(-heading * straighten_rate, -limit, limit)
+			# Self-aligning: the car eases back to the road with no more
+			# cornering than the tyres can make, so it never snaps back.
+			var align_limit := minf(limit, cornering_high_speed * 2.2 / speed)
+			target = clampf(-heading * straighten_rate, -align_limit, align_limit)
 		elif absf(heading) < PI * 0.5:
 			# Ease into the heading limit instead of hitting it. A drift eases less,
 			# so the body keeps rotating a little and the tail holds its slide.
