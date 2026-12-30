@@ -94,7 +94,7 @@ static func can_pay(price: int) -> bool:
 
 
 static func owns_car(id: String) -> bool:
-	return is_developer() or id == CarCatalog.DEFAULT_ID or bool(get_value("cars", id, false))
+	return is_developer() or id == CarCatalog.STARTER_ID or bool(get_value("cars", id, false))
 
 
 static func car_price(id: String) -> int:
@@ -166,6 +166,33 @@ static func collect_pending_reward() -> void:
 		pay_run(coins)
 
 
+## Changes a value without writing it; null removes it. Call save() after.
+static func stage(section: String, key: String, value: Variant) -> void:
+	var data := _load()
+	if value != null:
+		data.set_value(section, key, value)
+	elif data.has_section_key(section, key):
+		data.erase_section_key(section, key)
+
+
+## Marks a mission done and pays it in one write. False if it was done before
+## or could not be saved, so a reward is never paid twice.
+static func complete_mission(id: String, reward: int) -> bool:
+	if bool(get_value("missions", id + ".done", false)):
+		return false
+	var before := money()
+	var data := _load()
+	data.set_value("missions", id + ".done", true)
+	if not is_developer():
+		data.set_value("wallet", "money", mini(before + maxi(reward, 0), UNLIMITED))
+	if save():
+		return true
+	data.erase_section_key("missions", id + ".done")
+	if not is_developer():
+		data.set_value("wallet", "money", before)
+	return false
+
+
 ## Money and item change in one write: either both are saved or neither.
 static func _buy(price: int, section: String, key: String, value: Variant) -> bool:
 	if not can_pay(price):
@@ -223,7 +250,7 @@ static func _import_legacy() -> void:
 	var old := ConfigFile.new()
 	if old.load(LEGACY_PATH) != OK:
 		return
-	_data.set_value("garage", "car", old.get_value("garage", "car", CarCatalog.DEFAULT_ID))
+	_data.set_value("garage", "car", old.get_value("garage", "car", CarCatalog.STARTER_ID))
 	if not old.has_section("colors"):
 		return
 	for id in old.get_section_keys("colors"):

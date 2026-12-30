@@ -39,6 +39,9 @@ var best_score := 0
 var distance := 0.0
 var combo := 0
 var best_combo := 0
+## Passes of this run, read by the missions.
+var overtakes := 0
+var near_misses := 0
 var combo_left := 0.0
 var new_record := false
 
@@ -67,6 +70,8 @@ func start_run() -> void:
 	distance = 0.0
 	combo = 0
 	best_combo = 0
+	overtakes = 0
+	near_misses = 0
 	combo_left = 0.0
 	new_record = false
 	_bonus = 0
@@ -182,6 +187,8 @@ func _award_pass(same_direction: bool, room: float) -> bool:
 	var overtake := same_direction and speed >= MIN_OVERTAKE_SPEED
 	if not near and not overtake:
 		return false
+	overtakes += int(overtake)
+	near_misses += int(near)
 	combo = combo + 1 if combo_left > 0.0 else 1
 	combo_left = COMBO_TIME
 	best_combo = maxi(best_combo, combo)

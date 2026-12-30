@@ -13,6 +13,7 @@ var _distance_value: Label
 var _combo_value: Label
 var _reward_value: Label
 var _money_value: Label
+var _mission_label: Label
 
 
 func _ready() -> void:
@@ -39,6 +40,9 @@ func _ready() -> void:
 	_reward_value.add_theme_color_override("font_color", UiTheme.WARM)
 	_money_value = _row(grid, "BALANCE", 28)
 
+	_mission_label = UiTheme.label("", 22, Color(0.45, 1.0, 0.55))
+	column.add_child(_mission_label)
+
 	var buttons := HBoxContainer.new()
 	buttons.add_theme_constant_override("separation", 26)
 	column.add_child(buttons)
@@ -52,7 +56,9 @@ func _ready() -> void:
 
 
 func open(score: int, best: int, metres: float, combo: int, new_record: bool,
-		reward: int) -> void:
+		reward: int, mission_reward: int) -> void:
+	_mission_label.text = "MISSION REWARDS  +%s" % Economy.format(mission_reward)
+	_mission_label.visible = mission_reward > 0
 	_score_value.text = str(score)
 	_best_value.text = str(best)
 	_distance_value.text = ScoreManager.format_distance(metres)

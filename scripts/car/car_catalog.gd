@@ -4,20 +4,23 @@ extends RefCounted
 ## shared by the garage and the game. To add a car later, add its FBX to the
 ## project and one entry to CARS.
 
+## The model built into the player scene.
 const DEFAULT_ID := "dena"
+## The car every player owns from the start.
+const STARTER_ID := "pride"
 
 ## "traffic_id" is the model name TrafficMaterials knows; empty for the Dena.
 ## The performance values multiply the PlayerCar settings, so the Dena Plus
 ## (all 1.0) keeps its tuning. "pitch" and "volume_db" shape the engine sound.
 ## These are game values, not factory data.
 const CARS: Array[Dictionary] = [
-	{"id": "dena", "price": 0, "name": "DENA PLUS", "path": "res://assets/models/car/dena-shop.FBX", "traffic_id": "",
+	{"id": "dena", "price": 12000, "name": "DENA PLUS", "path": "res://assets/models/car/dena-shop.FBX", "traffic_id": "",
 		"speed": 1.0, "power": 1.0, "traction": 1.0, "brake": 1.0, "handling": 1.0,
 		"pitch": 1.0, "volume_db": 0.0},
 	{"id": "405", "price": 9000, "name": "PEUGEOT 405 SLX", "path": "res://assets/models/traffic/405slx.FBX", "traffic_id": "405slx",
 		"speed": 0.92, "power": 0.83, "traction": 0.9, "brake": 0.91, "handling": 0.93,
 		"pitch": 0.9, "volume_db": 0.0},
-	{"id": "pride", "price": 3500, "name": "PRIDE 132", "path": "res://assets/models/traffic/132.FBX", "traffic_id": "132",
+	{"id": "pride", "price": 0, "name": "PRIDE 132", "path": "res://assets/models/traffic/132.FBX", "traffic_id": "132",
 		"speed": 0.775, "power": 0.65, "traction": 0.78, "brake": 0.78, "handling": 0.9,
 		"pitch": 1.18, "volume_db": -1.5},
 	{"id": "206", "price": 7000, "name": "PEUGEOT 206", "path": "res://assets/models/traffic/206h.FBX", "traffic_id": "206h",
@@ -91,11 +94,11 @@ static func get_car(id: String) -> Dictionary:
 	return CARS[index_of(id)]
 
 
-## The saved choice; the Dena Plus when nothing valid or owned is saved.
+## The saved choice; the starter car when nothing valid or owned is saved.
 static func selected_id() -> String:
-	var id := String(Economy.get_value("garage", "car", DEFAULT_ID))
+	var id := String(Economy.get_value("garage", "car", STARTER_ID))
 	id = String(CARS[index_of(id)]["id"])
-	return id if Economy.owns_car(id) else DEFAULT_ID
+	return id if Economy.owns_car(id) else STARTER_ID
 
 
 ## Half width and half length of the car body, used for every collision.

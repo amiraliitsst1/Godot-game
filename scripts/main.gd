@@ -22,6 +22,8 @@ var _score: ScoreManager
 var _game_over: GameOverScreen
 var _main_menu: MainMenu
 var _garage: Garage
+var _missions: MissionTracker
+var _missions_screen: MissionsScreen
 ## Car that was loaded into the scene.
 var _loaded_car := ""
 var _loaded_setup := ""
@@ -62,6 +64,10 @@ func _ready() -> void:
 	add_child(_score)
 	_score.setup(_player, _traffic)
 	_hud.set_score(_score)
+	_missions = MissionTracker.new()
+	_missions.name = "MissionTracker"
+	add_child(_missions)
+	_missions.setup(_score)
 	_game_over = GameOverScreen.new()
 	_game_over.name = "GameOverScreen"
 	add_child(_game_over)
@@ -93,6 +99,11 @@ func _ready() -> void:
 	_garage.name = "Garage"
 	add_child(_garage)
 	_garage.back_requested.connect(_leave_garage)
+	_missions_screen = MissionsScreen.new()
+	_missions_screen.name = "Missions"
+	add_child(_missions_screen)
+	_missions_screen.back_requested.connect(_leave_missions)
+	_main_menu.missions_requested.connect(_open_missions)
 	_menu.back_requested.connect(_back_to_main_menu)
 	_menu.close()
 	if _restart_mode >= 0:
@@ -132,6 +143,16 @@ func _leave_garage() -> void:
 		_open_main_menu()
 
 
+func _open_missions() -> void:
+	_main_menu.close()
+	_missions_screen.open()
+
+
+func _leave_missions() -> void:
+	_missions_screen.close()
+	_open_main_menu()
+
+
 ## The Android back button goes one step back and never closes the game by
 ## accident (application/config/quit_on_go_back is off).
 func _notification(what: int) -> void:
@@ -140,6 +161,7 @@ func _notification(what: int) -> void:
 	if what == NOTIFICATION_APPLICATION_PAUSED and _reward_due:
 		# Android may close the game now; keep what the run has earned.
 		Economy.set_pending_reward(_run_reward())
+		_missions.save_progress()
 	elif what == NOTIFICATION_WM_GO_BACK_REQUEST:
 		_go_back()
 	elif what == NOTIFICATION_WM_CLOSE_REQUEST:
@@ -149,6 +171,8 @@ func _notification(what: int) -> void:
 func _go_back() -> void:
 	if _settings.is_open():
 		_settings.close()
+	elif _missions_screen.is_open():
+		_leave_missions()
 	elif _garage.is_open():
 		if not _garage.step_back():
 			_leave_garage()
@@ -176,6 +200,7 @@ func _quit_game() -> void:
 		return
 	_quitting = true
 	_score.end_run()
+	_missions.end_run(false)
 	_pay_run()
 	var engine := _player.get_node_or_null("EngineAudio") as EngineAudio
 	if engine != null:
@@ -255,6 +280,7 @@ func _on_player_crashed(_contact: Vector2, _push: Vector2, _severity: float) -> 
 		return
 	_in_game = false
 	_score.end_run()
+	_missions.end_run(true)
 	_pay_run()
 	_player.set_controls_enabled(false)
 	# Everything stops where it crashed. The player car still updates, so the
@@ -274,7 +300,7 @@ func _halt_player() -> void:
 func _show_game_over() -> void:
 	get_tree().paused = true
 	_game_over.open(_score.score, _score.best_score, _score.distance, _score.best_combo, _score.new_record,
-			_last_reward)
+			_last_reward, _missions.run_rewards)
 
 
 func _restart() -> void:
@@ -303,6 +329,7 @@ func _to_main_menu() -> void:
 func _reload() -> void:
 	# Leaving a run from the pause menu still keeps a new record.
 	_score.end_run()
+	_missions.end_run(false)
 	_pay_run()
 	get_tree().paused = false
 	get_tree().reload_current_scene()
@@ -336,3 +363,4 @@ func _on_direction_selected(mode: int) -> void:
 	_record_before = _score.load_best()
 	_score.start_run()
 	_reward_due = true
+	_missions.start_run()

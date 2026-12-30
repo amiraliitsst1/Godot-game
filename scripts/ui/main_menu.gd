@@ -1,9 +1,10 @@
 class_name MainMenu
 extends CanvasLayer
-## First screen: logo, best score, the chosen car and PLAY, GARAGE, SETTINGS.
+## First screen: logo, best score, the chosen car and PLAY, GARAGE, MISSIONS, SETTINGS.
 
 signal play_requested
 signal garage_requested
+signal missions_requested
 signal settings_requested
 
 var _root: Control
@@ -80,7 +81,16 @@ func _build() -> void:
 	_column.add_child(logo)
 
 	_add("PlayButton", "PLAY", "orange", Vector2(440, 104), "play", play_requested, 40)
-	_add("GarageButton", "GARAGE", "blue", Vector2(440, 86), "", garage_requested, 30)
+	# Side by side, so the menu still fits a short screen.
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 16)
+	row.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	_column.add_child(row)
+	for entry in [["GarageButton", "GARAGE", garage_requested], ["MissionsButton", "MISSIONS", missions_requested]]:
+		var button := UiTheme.button(String(entry[0]), String(entry[1]), "blue", Vector2(212, 86))
+		button.add_theme_font_size_override("font_size", 28)
+		button.pressed.connect((entry[2] as Signal).emit)
+		row.add_child(button)
 	_add("MenuSettingsButton", "SETTINGS", "dark", Vector2(440, 76), "gear", settings_requested, 26)
 
 	_money_label = UiTheme.label("", 30, UiTheme.WARM)
