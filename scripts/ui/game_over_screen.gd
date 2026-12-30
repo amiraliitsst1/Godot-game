@@ -11,6 +11,8 @@ var _score_value: Label
 var _best_value: Label
 var _distance_value: Label
 var _combo_value: Label
+var _reward_value: Label
+var _money_value: Label
 
 
 func _ready() -> void:
@@ -33,6 +35,9 @@ func _ready() -> void:
 	_best_value = _row(grid, "BEST SCORE", 28)
 	_distance_value = _row(grid, "DISTANCE", 28)
 	_combo_value = _row(grid, "MAX COMBO", 28)
+	_reward_value = _row(grid, "COINS EARNED", 32)
+	_reward_value.add_theme_color_override("font_color", UiTheme.WARM)
+	_money_value = _row(grid, "BALANCE", 28)
 
 	var buttons := HBoxContainer.new()
 	buttons.add_theme_constant_override("separation", 26)
@@ -46,11 +51,14 @@ func _ready() -> void:
 	_root.visible = false
 
 
-func open(score: int, best: int, metres: float, combo: int, new_record: bool) -> void:
+func open(score: int, best: int, metres: float, combo: int, new_record: bool,
+		reward: int) -> void:
 	_score_value.text = str(score)
 	_best_value.text = str(best)
 	_distance_value.text = ScoreManager.format_distance(metres)
 	_combo_value.text = str(combo)
+	_reward_value.text = "+%s" % Economy.format(reward)
+	_money_value.text = Economy.money_text()
 	_record_label.visible = new_record
 	_root.visible = true
 

@@ -24,13 +24,17 @@ var _main_menu: MainMenu
 var _garage: Garage
 ## Car that was loaded into the scene.
 var _loaded_car := ""
-var _loaded_color := 0
+var _loaded_setup := ""
 ## When BACK was last pressed on the main menu (ms).
 var _last_back := -10000
 var _exit_hint: CanvasLayer
 var _in_game := false
 var _mode := 0
 var _quitting := false
+## True from the start of a run until its reward is paid, so it is paid once.
+var _reward_due := false
+var _last_reward := 0
+var _record_before := 0
 ## Mode to start at once after the scene reloads (RESTART), or -1 for the menu.
 static var _restart_mode := -1
 ## Dry look of the road material, remembered once (it survives scene reloads).
@@ -75,8 +79,10 @@ func _ready() -> void:
 		var overlay: CanvasLayer = PerformanceOverlayScript.new()
 		overlay.name = "PerformanceOverlay"
 		add_child(overlay)
+	# A run the game was closed in still counts.
+	Economy.collect_pending_reward()
 	_loaded_car = CarCatalog.selected_id()
-	_loaded_color = CarCatalog.color_index(_loaded_car)
+	_loaded_setup = CarCatalog.setup_key(_loaded_car)
 	_main_menu = MainMenu.new()
 	_main_menu.name = "MainMenu"
 	add_child(_main_menu)
@@ -98,7 +104,8 @@ func _ready() -> void:
 
 
 func _open_main_menu() -> void:
-	_main_menu.open(_score.load_best(), String(CarCatalog.get_car(_loaded_car)["name"]))
+	_main_menu.open(_score.load_best(), String(CarCatalog.get_car(_loaded_car)["name"]),
+			Economy.money_text())
 
 
 func _open_direction_menu() -> void:
@@ -118,8 +125,8 @@ func _open_garage() -> void:
 
 func _leave_garage() -> void:
 	_garage.close()
-	# A new car or colour is loaded by building the scene again.
-	if CarCatalog.selected_id() != _loaded_car or CarCatalog.color_index(_loaded_car) != _loaded_color:
+	# A new car, look or upgrade is loaded by building the scene again.
+	if CarCatalog.selected_id() != _loaded_car or CarCatalog.setup_key(_loaded_car) != _loaded_setup:
 		_reload()
 	else:
 		_open_main_menu()
@@ -130,7 +137,10 @@ func _leave_garage() -> void:
 func _notification(what: int) -> void:
 	if not is_node_ready():
 		return
-	if what == NOTIFICATION_WM_GO_BACK_REQUEST:
+	if what == NOTIFICATION_APPLICATION_PAUSED and _reward_due:
+		# Android may close the game now; keep what the run has earned.
+		Economy.set_pending_reward(_run_reward())
+	elif what == NOTIFICATION_WM_GO_BACK_REQUEST:
 		_go_back()
 	elif what == NOTIFICATION_WM_CLOSE_REQUEST:
 		_quit_game()
@@ -140,7 +150,8 @@ func _go_back() -> void:
 	if _settings.is_open():
 		_settings.close()
 	elif _garage.is_open():
-		_leave_garage()
+		if not _garage.step_back():
+			_leave_garage()
 	elif _game_over.is_open():
 		_to_main_menu()
 	elif _pause_menu.is_open():
@@ -164,6 +175,8 @@ func _quit_game() -> void:
 	if _quitting:
 		return
 	_quitting = true
+	_score.end_run()
+	_pay_run()
 	var engine := _player.get_node_or_null("EngineAudio") as EngineAudio
 	if engine != null:
 		engine.shutdown()
@@ -242,6 +255,7 @@ func _on_player_crashed(_contact: Vector2, _push: Vector2, _severity: float) -> 
 		return
 	_in_game = false
 	_score.end_run()
+	_pay_run()
 	_player.set_controls_enabled(false)
 	# Everything stops where it crashed. The player car still updates, so the
 	# dents and the suspension jolt are shown.
@@ -259,7 +273,8 @@ func _halt_player() -> void:
 
 func _show_game_over() -> void:
 	get_tree().paused = true
-	_game_over.open(_score.score, _score.best_score, _score.distance, _score.best_combo, _score.new_record)
+	_game_over.open(_score.score, _score.best_score, _score.distance, _score.best_combo, _score.new_record,
+			_last_reward)
 
 
 func _restart() -> void:
@@ -288,8 +303,22 @@ func _to_main_menu() -> void:
 func _reload() -> void:
 	# Leaving a run from the pause menu still keeps a new record.
 	_score.end_run()
+	_pay_run()
 	get_tree().paused = false
 	get_tree().reload_current_scene()
+
+
+func _run_reward() -> int:
+	return Economy.reward_for(_score.score, _score.best_combo, _score.score > _record_before)
+
+
+## Pays the current run, once.
+func _pay_run() -> void:
+	if not _reward_due:
+		return
+	_reward_due = false
+	_last_reward = _run_reward()
+	Economy.pay_run(_last_reward)
 
 
 func _on_direction_selected(mode: int) -> void:
@@ -304,4 +333,6 @@ func _on_direction_selected(mode: int) -> void:
 	_hud.visible = true
 	_player.set_controls_enabled(true)
 	_traffic.start(mode)
+	_record_before = _score.load_best()
 	_score.start_run()
+	_reward_due = true

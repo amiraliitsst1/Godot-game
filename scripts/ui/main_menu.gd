@@ -10,6 +10,7 @@ var _root: Control
 var _column: VBoxContainer
 var _best_label: Label
 var _car_label: Label
+var _money_label: Label
 var _tween: Tween
 
 
@@ -20,7 +21,8 @@ func _ready() -> void:
 	get_viewport().size_changed.connect(_layout)
 
 
-func open(best_score: int, car_name: String) -> void:
+func open(best_score: int, car_name: String, coins: String) -> void:
+	_money_label.text = "COINS  %s" % coins
 	_best_label.text = "BEST SCORE  %d" % best_score
 	_car_label.text = car_name
 	_root.visible = true
@@ -81,6 +83,9 @@ func _build() -> void:
 	_add("GarageButton", "GARAGE", "blue", Vector2(440, 86), "", garage_requested, 30)
 	_add("MenuSettingsButton", "SETTINGS", "dark", Vector2(440, 76), "gear", settings_requested, 26)
 
+	_money_label = UiTheme.label("", 30, UiTheme.WARM)
+	_money_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	_column.add_child(_money_label)
 	_best_label = UiTheme.label("", 24, UiTheme.WARM)
 	_best_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	_column.add_child(_best_label)

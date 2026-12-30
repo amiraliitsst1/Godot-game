@@ -33,6 +33,7 @@ func _ready() -> void:
 	if uses_dena:
 		CarMaterials.apply_to(self, body_color)
 		CarCatalog.paint(self, CarCatalog.DEFAULT_ID)
+		CarCatalog.paint_rims(self, CarCatalog.DEFAULT_ID)
 		_front_wheels = _resolve([front_left_wheel, front_right_wheel])
 		_rear_wheels = _resolve([rear_left_wheel, rear_right_wheel])
 	if _front_wheels.size() < 2 or _rear_wheels.size() < 2:

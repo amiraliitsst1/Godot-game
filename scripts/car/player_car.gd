@@ -98,6 +98,8 @@ const HEADING_LIMIT_GAIN := 22.0
 ## collision.
 var half_width := CarCatalog.DENA_HALF_SIZE.x
 var half_length := CarCatalog.DENA_HALF_SIZE.y
+## How strongly potholes slow and tug the car (lower with stability upgrades).
+var bump_effect := 1.0
 
 var _visuals: CarVisuals
 
@@ -137,30 +139,49 @@ func _ready() -> void:
 	_engine = get_node_or_null("EngineAudio") as EngineAudio
 	# CarVisuals is ready first, so it knows which model was really loaded.
 	var id := _visuals.car_id if _visuals != null else CarCatalog.DEFAULT_ID
-	apply_car(id)
+	var upgrades := CarCatalog.levels(id)
+	apply_car(id, upgrades)
 	if _engine != null:
 		var car := CarCatalog.get_car(id)
-		_engine.apply_car(float(car["pitch"]), float(car["volume_db"]), float(car["speed"]))
+		var top_scale := float(car["speed"]) * (1.0 + 0.04 * float(upgrades["engine"]))
+		_engine.apply_car(float(car["pitch"]), float(car["volume_db"]), top_scale)
 
 
-## Scales this car's settings to the performance of one garage car. Call once.
-func apply_car(id: String) -> void:
+## Scales this car's settings to one garage car and its upgrade levels (see
+## CarCatalog.UPGRADES). Call once.
+func apply_car(id: String, upgrades: Dictionary) -> void:
 	var car := CarCatalog.get_car(id)
-	max_speed *= float(car["speed"])
-	power_to_mass *= float(car["power"])
-	traction_acceleration *= float(car["traction"])
-	brake_deceleration *= float(car["brake"])
-	var handling := float(car["handling"])
+	var engine := float(upgrades.get("engine", 0))
+	var accel := float(upgrades.get("accel", 0))
+	var steering := float(upgrades.get("handling", 0))
+	var brakes := float(upgrades.get("brakes", 0))
+	var stability := float(upgrades.get("stability", 0))
+	max_speed *= float(car["speed"]) * (1.0 + 0.04 * engine)
+	power_to_mass *= float(car["power"]) * (1.0 + 0.06 * accel)
+	traction_acceleration *= float(car["traction"]) * (1.0 + 0.06 * accel)
+	brake_deceleration *= float(car["brake"]) * (1.0 + 0.08 * brakes)
+	var handling := float(car["handling"]) * (1.0 + 0.04 * steering)
 	max_side_speed *= handling
 	cornering_low_speed *= handling
 	cornering_high_speed *= handling
 	tyre_grip *= handling
-	lateral_grip *= handling
+	lateral_grip *= handling * (1.0 + 0.06 * stability)
 	steer_rate *= handling
 	steer_return_rate *= handling
 	straighten_rate *= handling
 	yaw_response_low /= handling
 	yaw_response_high /= handling
+	# Stability: smaller slides and drifts, more grip on a wet road and less
+	# speed lost in potholes.
+	max_slip_angle *= 1.0 - 0.10 * stability
+	slide_slip_angle *= 1.0 - 0.10 * stability
+	drift_slip_angle *= 1.0 - 0.10 * stability
+	slide_grip_loss *= 1.0 - 0.15 * stability
+	slide_yaw_boost *= 1.0 - 0.20 * stability
+	hard_turn_drift *= 1.0 - 0.20 * stability
+	drift_slide_acceleration *= 1.0 - 0.10 * stability
+	wet_grip_factor = minf(wet_grip_factor + 0.06 * stability, 1.0)
+	bump_effect = 1.0 - 0.2 * stability
 	var size := CarCatalog.half_size(id)
 	half_width = size.x
 	half_length = size.y
@@ -323,7 +344,7 @@ func clamp_to_road() -> float:
 ## Small effect of a pothole on the motion: a little speed is lost and the
 ## heading is tugged slightly. side is -1 for a left wheel and +1 for a right one.
 func apply_road_bump(strength: float, side: float) -> void:
-	var s := clampf(strength, 0.0, 1.0)
+	var s := clampf(strength, 0.0, 1.0) * bump_effect
 	_velocity *= 1.0 - 0.015 * s
 	if absf(_forward_speed) > 3.0:
 		_yaw -= side * 0.003 * s

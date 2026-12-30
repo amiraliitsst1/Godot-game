@@ -22,7 +22,15 @@ var _count_label: Label
 var _speed_label: Label
 var _select_button: Button
 var _bars: Array[ProgressBar] = []
-var _swatches: Array[Button] = []
+## Parts of the car view that are hidden while customizing.
+var _browse: Array[Control] = []
+var _customize: CustomizePanel
+var _customize_button: Button
+var _camera: Camera3D
+var _money_label: Label
+var _price_label: Label
+var _notice_label: Label
+var _notice_tween: Tween
 var _load_ms := 0.0
 var _index := 0
 var _idle := 0.0
@@ -52,7 +60,8 @@ func close() -> void:
 	_root = null
 	_model = null
 	_bars.clear()
-	_swatches.clear()
+	_browse.clear()
+	_customize = null
 
 
 func is_open() -> bool:
@@ -80,14 +89,13 @@ func _show_car() -> void:
 	if OS.is_debug_build():
 		# Timings for testing on a phone; not shown in release builds.
 		_count_label.text += "   (load %.0f ms, game %.0f ms)" % [_load_ms, CarVisuals.last_load_ms]
-	var stats := CarCatalog.stats(id)
+	var stats := CarCatalog.stats(id, CarCatalog.levels(id))
 	_speed_label.text = "TOP %d km/h  -  0-100 in %.1f s" % [
 			int(round(float(stats["top_kmh"]))), float(stats["time_100"])]
 	var keys := ["speed", "accel", "handling"]
 	for i in 3:
 		create_tween().tween_property(_bars[i], "value", float(stats[keys[i]]), 0.3)
 	_refresh_select()
-	_refresh_swatches()
 
 
 func _free_model() -> void:
@@ -113,39 +121,91 @@ func _create_model(id: String) -> Node3D:
 	return model
 
 
+func _current_id() -> String:
+	return String(CarCatalog.CARS[_index]["id"])
+
+
+## Price line, BUY / SELECT / SELECTED, and whether CUSTOMIZE is offered.
 func _refresh_select() -> void:
-	var chosen := String(CarCatalog.CARS[_index]["id"]) == CarCatalog.selected_id()
-	_select_button.text = "SELECTED" if chosen else "SELECT"
+	var id := _current_id()
+	var price := Economy.car_price(id)
+	var owned := Economy.owns_car(id)
+	_money_label.text = "COINS  %s" % Economy.money_text()
+	if Economy.is_developer():
+		_price_label.text = "PRICE %s - FREE (DEV)" % Economy.format(price) if price > 0 else "FREE"
+	elif owned:
+		_price_label.text = "OWNED"
+	else:
+		_price_label.text = "LOCKED - PRICE %s" % Economy.format(price)
+	var chosen := owned and id == CarCatalog.selected_id()
+	if not owned:
+		_select_button.text = "BUY  %s" % Economy.format(price)
+	else:
+		_select_button.text = "SELECTED" if chosen else "SELECT"
 	_select_button.disabled = chosen
+	_customize_button.visible = owned
 
 
 func _step(direction: int) -> void:
 	_index = posmod(_index + direction, CarCatalog.CARS.size())
+	_notice_label.text = ""
 	_show_car()
 
 
-func _refresh_swatches() -> void:
-	var chosen := CarCatalog.color_index(String(CarCatalog.CARS[_index]["id"]))
-	for i in _swatches.size():
-		var style := _flat(CarCatalog.color_of(i))
-		style.set_corner_radius_all(32)
-		style.set_border_width_all(6 if i == chosen else 2)
-		style.border_color = UiTheme.WARM if i == chosen else Color(1, 1, 1, 0.45)
-		for state in ["normal", "hover", "pressed"]:
-			_swatches[i].add_theme_stylebox_override(state, style)
+## Closes the customize screen if it is open. False when there is nothing to
+## close, so BACK can leave the garage.
+func step_back() -> bool:
+	if _customize == null or not _customize.visible:
+		return false
+	_show_customize(false)
+	return true
 
 
-func _pick_color(index: int) -> void:
-	var id := String(CarCatalog.CARS[_index]["id"])
-	CarCatalog.set_color(id, index)
-	if _model != null:
-		CarCatalog.paint(_model, id)
-	_refresh_swatches()
+func _show_customize(on: bool) -> void:
+	for control in _browse:
+		control.visible = not on
+	_customize.visible = on
+	_notice_label.text = ""
+	# A little wider view, so the whole car shows between the two panels.
+	_camera.fov = 43.0 if on else 38.0
+	if on:
+		_customize.open(_current_id(), _model)
+	else:
+		# The bars and numbers may have changed, and a preview must go.
+		_show_car()
 
 
-func _select() -> void:
-	CarCatalog.select(String(CarCatalog.CARS[_index]["id"]))
+func _on_back_pressed() -> void:
+	if not step_back():
+		back_requested.emit()
+
+
+## BUY for a locked car, SELECT for an owned one.
+func _on_main_button() -> void:
+	var id := _current_id()
+	var price := Economy.car_price(id)
+	if Economy.owns_car(id):
+		CarCatalog.select(id)
+	elif Economy.buy_car(id):
+		_show_notice("PURCHASED! THE CAR IS YOURS", true)
+	elif not Economy.can_pay(price):
+		_show_notice("NOT ENOUGH COINS - %s MORE NEEDED" % Economy.format(price - Economy.money()), false)
+	else:
+		_show_notice("COULD NOT SAVE - TRY AGAIN", false)
 	_refresh_select()
+
+
+func _show_notice(text: String, ok: bool) -> void:
+	_money_label.text = "COINS  %s" % Economy.money_text()
+	_notice_label.text = text
+	_notice_label.add_theme_color_override("font_color",
+			Color(0.45, 1.0, 0.55) if ok else Color(1.0, 0.45, 0.4))
+	_notice_label.modulate.a = 1.0
+	if _notice_tween != null:
+		_notice_tween.kill()
+	_notice_tween = _notice_label.create_tween()
+	_notice_tween.tween_interval(2.5)
+	_notice_tween.tween_property(_notice_label, "modulate:a", 0.0, 0.5)
 
 
 func _on_drag(event: InputEvent) -> void:
@@ -215,6 +275,7 @@ func _build_world(view: SubViewport) -> void:
 	var camera := Camera3D.new()
 	camera.fov = 38.0
 	view.add_child(camera)
+	_camera = camera
 	camera.look_at_from_position(Vector3(0.7, 2.2, 7.4), Vector3(0.7, 0.15, 0.0))
 	camera.current = true
 
@@ -299,7 +360,7 @@ func _contact_shadow() -> MeshInstance3D:
 func _build_ui() -> void:
 	var safe := UiTheme.safe_margins(get_viewport())
 	var back := UiTheme.button("GarageBackButton", "BACK", "dark", Vector2(180, 76), "home")
-	back.pressed.connect(back_requested.emit)
+	back.pressed.connect(_on_back_pressed)
 	_place(back, Control.PRESET_TOP_LEFT, Vector2(28.0 + safe.x, 22.0 + safe.y))
 	var title := UiTheme.label("GARAGE", 38)
 	title.custom_minimum_size = Vector2(400, 0)
@@ -331,21 +392,9 @@ func _build_ui() -> void:
 		_bars.append(bar)
 	_speed_label = UiTheme.label("", 18, UiTheme.WARM)
 	stats.add_child(_speed_label)
+	_price_label = UiTheme.label("", 18)
+	stats.add_child(_price_label)
 	_place(panel, Control.PRESET_CENTER_RIGHT, Vector2(-380.0 - safe.z, -150.0))
-
-	var colors := HBoxContainer.new()
-	colors.add_theme_constant_override("separation", 10)
-	_swatches.clear()
-	for i in CarCatalog.COLOR_COUNT:
-		var swatch := Button.new()
-		swatch.name = "ColorButton%d" % i
-		swatch.custom_minimum_size = Vector2(64, 64)
-		swatch.focus_mode = Control.FOCUS_NONE
-		swatch.pressed.connect(_pick_color.bind(i))
-		colors.add_child(swatch)
-		_swatches.append(swatch)
-	# Width: ten 64 px swatches and nine gaps.
-	_place(colors, Control.PRESET_CENTER_BOTTOM, Vector2(-365.0, -206.0 - safe.w))
 
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 22)
@@ -362,10 +411,38 @@ func _build_ui() -> void:
 	forward.pressed.connect(_step.bind(1))
 	row.add_child(forward)
 	_select_button = UiTheme.button("SelectCarButton", "SELECT", "orange", Vector2(260, 96), "check")
-	_select_button.pressed.connect(_select)
+	_select_button.pressed.connect(_on_main_button)
 	row.add_child(_select_button)
 	# Width: 120 + 360 + 120 + 260 and three gaps.
 	_place(row, Control.PRESET_CENTER_BOTTOM, Vector2(-463.0, -124.0 - safe.w))
+
+	_customize_button = UiTheme.button("CustomizeButton", "CUSTOMIZE", "blue", Vector2(280, 76), "gear")
+	_customize_button.pressed.connect(_show_customize.bind(true))
+	_place(_customize_button, Control.PRESET_TOP_RIGHT, Vector2(-308.0 - safe.z, 22.0 + safe.y))
+
+	_money_label = UiTheme.label("", 26, UiTheme.WARM)
+	_money_label.custom_minimum_size = Vector2(500, 0)
+	_place(_money_label, Control.PRESET_CENTER_TOP, Vector2(-250.0, 72.0 + safe.y))
+	if Economy.is_developer():
+		var badge := UiTheme.label("DEVELOPER: %s - EVERYTHING IS FREE" % Economy.DEVELOPER_NAME,
+				16, UiTheme.ACCENT)
+		badge.custom_minimum_size = Vector2(600, 0)
+		_place(badge, Control.PRESET_CENTER_TOP, Vector2(-300.0, 106.0 + safe.y))
+
+	_browse = [panel, row, _customize_button]
+	_customize = CustomizePanel.new()
+	_customize.name = "Customize"
+	_customize.visible = false
+	_customize.done.connect(step_back)
+	_customize.notice.connect(_show_notice)
+	_root.add_child(_customize)
+
+	_notice_label = UiTheme.label("", 24)
+	_notice_label.custom_minimum_size = Vector2(700, 0)
+	_notice_label.add_theme_color_override("font_outline_color", Color.BLACK)
+	_notice_label.add_theme_constant_override("outline_size", 8)
+	_notice_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_place(_notice_label, Control.PRESET_CENTER_BOTTOM, Vector2(-350.0, -190.0 - safe.w))
 
 
 ## Anchors a control to a screen point and offsets it from there.

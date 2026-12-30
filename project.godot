@@ -53,6 +53,8 @@ pointing/emulate_touch_from_mouse=true
 [lai_keshi]
 
 show_performance=false
+; Developer account inside the editor. Set to false to test as a player.
+developer_in_editor=true
 
 [rendering]
 
