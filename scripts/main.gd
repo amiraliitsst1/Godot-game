@@ -25,7 +25,6 @@ var _garage: Garage
 var _missions: MissionTracker
 var _missions_screen: MissionsScreen
 var _graphics: GraphicsDirector
-var _cameras: SpeedCameraManager
 var _roadside: IranRoadside
 @onready var _camera: Camera3D = $ChaseCamera
 ## Car that was loaded into the scene.
@@ -91,15 +90,11 @@ func _ready() -> void:
 	add_child(_graphics)
 	_settings.graphics_changed.connect(_apply_graphics)
 	_apply_graphics()
-	# Iranian road signs and speed cameras. Both only read the player.
+	# The Iranian highway around the road. It only reads the player.
 	_roadside = IranRoadside.new()
 	_roadside.name = "IranRoadside"
-	_roadside.setup(_player)
+	_roadside.setup(_player, _camera)
 	add_child(_roadside)
-	_cameras = SpeedCameraManager.new()
-	_cameras.name = "SpeedCameras"
-	_cameras.setup(_player)
-	add_child(_cameras)
 	if _performance_overlay_enabled():
 		var overlay: CanvasLayer = PerformanceOverlayScript.new()
 		overlay.name = "PerformanceOverlay"
@@ -309,7 +304,6 @@ func _on_player_crashed(_contact: Vector2, _push: Vector2, _severity: float) -> 
 	# Everything stops where it crashed. The player car still updates, so the
 	# dents and the suspension jolt are shown.
 	_traffic.set_physics_process(false)
-	_cameras.stop()
 	_halt_player.call_deferred()
 	_release_controls()
 	_hud.visible = false
@@ -384,7 +378,7 @@ func _on_direction_selected(mode: int) -> void:
 	_hud.visible = true
 	_player.set_controls_enabled(true)
 	_traffic.start(mode)
-	_cameras.start()
+	_roadside.set_two_way(mode == TrafficManager.Mode.TWO_WAY)
 	_record_before = _score.load_best()
 	_score.start_run()
 	_reward_due = true

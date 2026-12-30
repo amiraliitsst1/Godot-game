@@ -85,7 +85,7 @@ func follow(player_z: float, camera_z: float) -> void:
 
 ## Ground height; repeats every PERIOD metres along the road.
 func height(x: float, z: float) -> float:
-	var away := absf(x) - 14.0
+	var away := absf(x) - 34.0
 	if away <= 0.0:
 		return -0.05
 	var angle := TAU * z / PERIOD

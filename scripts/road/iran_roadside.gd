@@ -1,158 +1,148 @@
 class_name IranRoadside
 extends Node3D
-## Persian road signs along the highway: city and exit boards, speed limit
-## signs, warning and information signs. A fixed pool of signs is built once
-## and moved ahead of the player, like the road, so the cost stays constant.
-## Signs stay outside the asphalt (x >= 9.6 m) and have no collision, so they
-## never change traffic or driving.
+## The Iranian highway around the road: guard rails, street lights, yellow
+## edge lines, road signs, and roadside places. Everything is built once; one
+## PERIOD of road repeats ahead of the player, so the cost stays constant.
+## Nothing has collision, and it only reads the player.
 
-const FONT: Font = preload("res://assets/fonts/Vazirmatn-Bold.ttf")
-const PERIOD := 420.0
-const RECYCLE_BEHIND := 30.0
-const SIGN_X := 10.6
-const VIEW_DISTANCE := 300.0
-
-const GREEN := Color(0.04, 0.36, 0.20)
-const BLUE := Color(0.05, 0.20, 0.50)
-const YELLOW := Color(0.95, 0.76, 0.08)
-const WHITE := Color(0.95, 0.95, 0.93)
-const RED := Color(0.75, 0.06, 0.05)
-const INK := Color(0.05, 0.05, 0.06)
-const TEXT := Color(0.97, 0.98, 1.0)
-
-## Signs of one period: [z offset, side, kind, lines].
-## side -1 is the left shoulder, +1 the right shoulder (the driving side).
-const ITEMS: Array = [
-	[-28.0, 1, "green", ["تهران  ۱۲ کیلومتر", "قم  ۱۱۰ کیلومتر"]],
-	[-92.0, -1, "blue", ["خروجی: پاکدشت", "ورامین  ۸ کیلومتر"]],
-	[-150.0, 1, "limit", ["۸۰"]],
-	[-218.0, 1, "yellow", ["احتیاط", "چاله در جاده"]],
-	[-262.0, -1, "green", ["مشهد  ۳۲۰ کیلومتر", "سمنان  ۹۵ کیلومتر"]],
-	[-330.0, 1, "blue", ["سبقت ممنوع", "دوربین کنترل سرعت"]],
-	[-388.0, 1, "blue", ["کمربند ایمنی را ببندید", "فاصله ایمنی را حفظ کنید"]],
-]
+const PERIOD := 840.0
+const CHUNK := 120.0
+const BEHIND := 40.0
+const SIGN_X := 10.9
+const RAIL_X := 8.75
 
 var _player: PlayerCar
-var _items: Array[Dictionary] = []
-var _materials: Dictionary = {}
+var _camera: Camera3D
+## Nodes that are moved PERIOD ahead once they are behind the player.
+var _recycled: Array[Node3D] = []
+var _lines: Node3D
+var _centre_line: MeshInstance3D
+var _mountain: MeshInstance3D
 
 
-func setup(player: PlayerCar) -> void:
+func setup(player: PlayerCar, camera: Camera3D) -> void:
 	_player = player
+	_camera = camera
+
+
+## Two-way roads get the double yellow line in the middle.
+func set_two_way(two_way: bool) -> void:
+	_centre_line.visible = two_way
 
 
 func _ready() -> void:
-	build_materials()
-	var player_z := _player.global_position.z if _player != null else 0.0
-	for entry in ITEMS:
-		var node := _make_sign(String(entry[2]), entry[3] as Array)
-		add_child(node)
-		var side := float(entry[1])
-		node.position = Vector3(side * SIGN_X, 0.0, player_z + float(entry[0]))
-		_items.append({"node": node, "side": side})
+	_build_lines()
+	_build_furniture()
+	_build_signs()
+	_build_places()
+	_mountain = IranBuildings.damavand()
+	add_child(_mountain)
 
 
 func _process(_delta: float) -> void:
 	if _player == null:
 		return
 	var player_z := _player.global_position.z
-	for item in _items:
-		var node: Node3D = item["node"]
-		if node.position.z > player_z + RECYCLE_BEHIND:
+	for node in _recycled:
+		var half: float = node.get_meta("half", 0.0)
+		while node.position.z - half > player_z + BEHIND:
 			node.position.z -= PERIOD
+		while node.position.z - half < player_z + BEHIND - PERIOD:
+			node.position.z += PERIOD
+	# Solid lines look the same wherever they are, so they just follow.
+	_lines.position.z = player_z
+	if _camera != null:
+		_mountain.position = Vector3(-150.0, 0.0, _camera.global_position.z - 470.0)
 
 
-func build_materials() -> void:
-	if not _materials.is_empty():
-		return
-	_materials["post"] = _mat(Color(0.38, 0.40, 0.43), 0.55, 0.4)
-	_materials["green"] = _mat(GREEN, 0.4, 0.05)
-	_materials["blue"] = _mat(BLUE, 0.4, 0.05)
-	_materials["yellow"] = _mat(YELLOW, 0.45, 0.02)
-	_materials["white"] = _mat(WHITE, 0.45, 0.0)
-	_materials["red"] = _mat(RED, 0.4, 0.1)
-	_materials["ink"] = _mat(INK, 0.5, 0.0)
+## z is the distance down the road from the start of a period.
+func _place(node: Node3D, x: float, z: float, half: float = 0.0) -> void:
+	node.position = Vector3(x, 0.0, -z)
+	node.set_meta("half", half)
+	add_child(node)
+	_recycled.append(node)
 
 
-func _make_sign(kind: String, lines: Array) -> Node3D:
-	var root := Node3D.new()
-	root.name = "Sign_" + kind
-	if kind == "limit":
-		# Round speed limit sign on a single post.
-		_box(root, "post", Vector3(0.0, 1.55, 0.0), Vector3(0.12, 3.1, 0.12))
-		_disc(root, Vector3(0.0, 3.05, 0.08), 0.62, "white", 0.06)
-		_disc(root, Vector3(0.0, 3.05, 0.115), 0.63, "red", 0.025)
-		_disc(root, Vector3(0.0, 3.05, 0.135), 0.50, "white", 0.02)
-		var number := _label(String(lines[0]), INK, 150, 0.0066)
-		number.position = Vector3(0.0, 3.05, 0.16)
-		root.add_child(number)
-		return root
-	# Rectangular board on two posts.
-	var color_key := kind
-	var board_width := 3.5 if lines.size() > 1 else 2.9
-	var board_height := 1.55 if lines.size() > 1 else 1.0
-	for x in [-board_width * 0.32, board_width * 0.32]:
-		_box(root, "post", Vector3(x, 1.6, 0.0), Vector3(0.12, 3.2, 0.12))
-	_box(root, "white", Vector3(0.0, 3.35, 0.02), Vector3(board_width + 0.12, board_height + 0.12, 0.07))
-	_box(root, color_key, Vector3(0.0, 3.35, 0.05), Vector3(board_width, board_height, 0.07))
-	var line_height := 0.56 if lines.size() > 1 else 0.42
-	var first_y := 3.35 + (lines.size() - 1) * line_height * 0.5
-	for i in lines.size():
-		var text_color := INK if kind == "yellow" else TEXT
-		var label := _label(String(lines[i]), text_color, 96, 0.0062)
-		label.position = Vector3(0.0, first_y - i * line_height, 0.10)
-		root.add_child(label)
-	return root
+func _build_lines() -> void:
+	_lines = Node3D.new()
+	add_child(_lines)
+	var yellow := Color(0.95, 0.72, 0.05)
+	var left := IranMesh.new()
+	left.box(Vector3(-7.25, 0.004, -180.0), Vector3(0.16, 0.004, 460.0), yellow)
+	left.box(Vector3(7.25, 0.004, -180.0), Vector3(0.16, 0.004, 460.0), Color(0.92, 0.92, 0.90))
+	_lines.add_child(left.instance(0.0))
+	var centre := IranMesh.new()
+	for x in [-0.14, 0.14]:
+		centre.box(Vector3(x, 0.006, -180.0), Vector3(0.14, 0.004, 460.0), yellow)
+	_centre_line = centre.instance(0.0)
+	_centre_line.visible = false
+	_lines.add_child(_centre_line)
 
 
-func _disc(root: Node3D, at: Vector3, radius: float, key: String, height: float) -> void:
-	var mesh := CylinderMesh.new()
-	mesh.top_radius = radius
-	mesh.bottom_radius = radius
-	mesh.height = height
-	mesh.radial_segments = 32
-	mesh.material = _materials[key] as Material
-	var node := MeshInstance3D.new()
-	node.mesh = mesh
-	node.position = at
-	node.rotation.x = PI * 0.5
-	node.visibility_range_end = VIEW_DISTANCE
-	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	root.add_child(node)
+## Guard rails on both sides, street lights and reflectors, one mesh per chunk.
+func _build_furniture() -> void:
+	var rail := Color(0.66, 0.69, 0.72)
+	var pole := Color(0.42, 0.45, 0.48)
+	var mesh := IranMesh.new()
+	for side in [-1.0, 1.0]:
+		var x: float = side * RAIL_X
+		mesh.box(Vector3(x, 0.68, -CHUNK * 0.5), Vector3(0.07, 0.30, CHUNK), rail)
+		mesh.box(Vector3(x - side * 0.045, 0.68, -CHUNK * 0.5), Vector3(0.03, 0.09, CHUNK), pole)
+		for i in int(CHUNK / 4.0):
+			mesh.box(Vector3(x + side * 0.08, 0.40, -i * 4.0), Vector3(0.09, 0.80, 0.12), pole)
+			if i % 3 == 0:
+				mesh.box(Vector3(x - side * 0.07, 0.70, -i * 4.0), Vector3(0.02, 0.09, 0.09),
+						Color(1.0, 0.78, 0.1) if side < 0.0 else Color(0.95, 0.95, 0.95))
+	for i in 3:
+		var z := -20.0 - i * 40.0
+		for side in [-1.0, 1.0]:
+			var x: float = side * 9.6
+			mesh.cylinder(Vector3(x, 0, z), 0.14, 8.6, pole, 6, 0.08)
+			mesh.box(Vector3(x - side * 0.9, 8.55, z), Vector3(1.9, 0.09, 0.09), pole)
+			mesh.box(Vector3(x - side * 1.85, 8.48, z), Vector3(0.6, 0.14, 0.28), Color(1.0, 0.93, 0.7))
+	var chunk := mesh.instance(360.0)
+	for i in int(PERIOD / CHUNK):
+		var node := Node3D.new()
+		node.add_child(chunk.duplicate())
+		_place(node, 0.0, i * CHUNK - CHUNK, CHUNK)
+	chunk.free()
 
 
-func _box(root: Node3D, key: String, center: Vector3, size: Vector3) -> MeshInstance3D:
-	var mesh := BoxMesh.new()
-	mesh.size = size
-	mesh.material = _materials[key] as Material
-	var node := MeshInstance3D.new()
-	node.mesh = mesh
-	node.position = center
-	node.visibility_range_end = VIEW_DISTANCE
-	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	root.add_child(node)
-	return node
+func _build_signs() -> void:
+	_place(IranSigns.guide([["تهران", "۱۲"], ["قم", "۱۴۸"], ["اصفهان", "۴۵۰"]]), SIGN_X + 1.0, 60.0)
+	_place(IranSigns.speed_limit("۱۱۰"), SIGN_X, 105.0)
+	_place(IranSigns.info("پمپ بنزین", "۲۰۰ متر", IranSigns.BLUE), SIGN_X + 1.0, 140.0)
+	_place(IranSigns.gantry("مشهد", "تهران"), 0.0, 255.0)
+	_place(IranSigns.kilometre("۲۵"), SIGN_X - 0.6, 290.0)
+	_place(IranSigns.warning("camel", "عبور شتر"), SIGN_X, 320.0)
+	_place(IranSigns.info("کاروانسرای عباسی", "۱۵۰ متر", IranSigns.BROWN), SIGN_X + 1.0, 345.0)
+	_place(IranSigns.exit("گرمسار", "۲۵"), SIGN_X + 1.0, 440.0)
+	_place(IranSigns.speed_limit("۱۲۰"), SIGN_X, 500.0)
+	_place(IranSigns.info("مجتمع رفاهی و نمازخانه", "۴۰۰ متر", IranSigns.BLUE), SIGN_X + 1.0, 545.0)
+	_place(IranSigns.kilometre("۲۶"), SIGN_X - 0.6, 600.0)
+	_place(IranSigns.warning("deer", "عبور حیوانات"), SIGN_X, 680.0)
+	_place(IranSigns.gantry("اصفهان", "شیراز"), 0.0, 735.0)
+	_place(IranSigns.warning("bang", "احتیاط: چاله"), SIGN_X, 775.0)
+	_place(IranSigns.guide([["سمنان", "۹۵"], ["شاهرود", "۲۸۰"], ["مشهد", "۷۹۰"]]), SIGN_X + 1.0, 815.0)
 
 
-func _label(text: String, color: Color, font_size: int, pixel_size: float) -> Label3D:
-	var label := Label3D.new()
-	label.font = FONT
-	label.font_size = font_size
-	label.pixel_size = pixel_size
-	label.text = text
-	label.modulate = color
-	label.outline_size = 0
-	label.shaded = false
-	label.double_sided = false
-	label.alpha_cut = Label3D.ALPHA_CUT_DISCARD
-	label.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
-	label.visibility_range_end = VIEW_DISTANCE
-	return label
+func _build_places() -> void:
+	# Right side: fuel station and service complex.
+	_place(IranBuildings.fuel_station(), 17.0, 185.0, 12.0)
+	_place(IranSigns.name_plate("جایگاه سوخت", IranSigns.BLUE), 13.0, 165.0)
+	_place(IranBuildings.service_complex(), 17.0, 590.0, 18.0)
+	_place(IranSigns.name_plate("مجتمع رفاهی کویر", IranSigns.GREEN), 12.6, 565.0)
+	# Left side: the same buildings turned to face the road.
+	var inn := IranBuildings.caravanserai()
+	_turned(inn, -19.0, 390.0, 16.0)
+	_turned(IranBuildings.village(1404), -20.0, 110.0, 28.0)
+	_turned(IranBuildings.village(1357), -24.0, 660.0, 28.0)
+	_place(IranBuildings.village(1379), 24.0, 440.0, 28.0)
+	for data in [[-13.0, 130.0, 10], [13.5, 30.0, 12], [-13.0, 690.0, 12], [13.5, 455.0, 8], [-13.5, 820.0, 8]]:
+		var z: float = data[1]
+		_place(IranBuildings.trees(int(data[2]), int(z)), data[0], z, 0.0)
 
 
-func _mat(color: Color, roughness: float, metallic: float) -> StandardMaterial3D:
-	var material := StandardMaterial3D.new()
-	material.albedo_color = color
-	material.roughness = roughness
-	material.metallic = metallic
-	return material
+func _turned(node: Node3D, x: float, z: float, half: float) -> void:
+	_place(node, x, z, half)
+	node.rotation.y = PI
