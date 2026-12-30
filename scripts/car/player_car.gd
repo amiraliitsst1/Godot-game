@@ -100,6 +100,10 @@ const HEADING_LIMIT_GAIN := 6.0
 ## The physics always runs in fixed steps of this length, so the driving
 ## feels the same at every frame rate.
 const PHYSICS_STEP := 1.0 / 120.0
+## Length of the smooth drop in pull while the gearbox changes up (seconds).
+const SHIFT_DIP_TIME := 0.12
+## Deepest part of that drop, as a share of the pull.
+const SHIFT_DIP := 0.12
 
 ## Half size of the body of the chosen car, used for the road edge and every
 ## collision.
@@ -123,6 +127,9 @@ var _slide: float = 0.0
 ## Seconds the steering has been held, so a quick lane change stays clean
 ## while a long hard turn eases into a light drift.
 var _steer_hold: float = 0.0
+## Pedal travel before the smoothing curve, -1..1.
+var _throttle_raw: float = 0.0
+var _brake_raw: float = 0.0
 var _throttle: float = 0.0
 var _brake: float = 0.0
 var _long_accel: float = 0.0
@@ -213,8 +220,12 @@ func _simulate(delta: float) -> void:
 		brake = Input.get_action_strength("brake")
 		steer_input = Input.get_action_strength("steer_right") - Input.get_action_strength("steer_left")
 
-	_throttle = _move_pedal(_throttle, throttle, delta)
-	_brake = _move_pedal(_brake, brake, delta)
+	# Pedals ease in and out on a smooth curve, so the push and the braking
+	# start and end without a jolt.
+	_throttle_raw = _move_pedal(_throttle_raw, throttle, delta)
+	_brake_raw = _move_pedal(_brake_raw, brake, delta)
+	_throttle = _smooth01(_throttle_raw)
+	_brake = _smooth01(_brake_raw)
 	var grip := tyre_grip * _surface_factor()
 
 	if absf(steer_input) > 0.5:
@@ -316,6 +327,8 @@ func set_controls_enabled(enabled: bool) -> void:
 		_drift = 0.0
 		_slide = 0.0
 		_steer_hold = 0.0
+		_throttle_raw = 0.0
+		_brake_raw = 0.0
 		_throttle = 0.0
 		_brake = 0.0
 		if _visuals != null:
@@ -415,6 +428,13 @@ func _move_pedal(value: float, target: float, delta: float) -> float:
 	return move_toward(value, target, rate * delta)
 
 
+## Smooth S-curve for 0..1 (and -1..0): zero slope at both ends, so a value
+## that starts or stops moving does it without a jolt.
+func _smooth01(value: float) -> float:
+	var mag := clampf(absf(value), 0.0, 1.0)
+	return signf(value) * mag * mag * (3.0 - 2.0 * mag)
+
+
 ## Front wheel angle for full steering at this speed.
 func _steer_limit(speed: float) -> float:
 	var s := absf(speed)
@@ -430,7 +450,9 @@ func _update_steering(steer_input: float, delta: float) -> void:
 	if absf(steer_input) < 0.01 or steer_input * _steer_input < 0.0:
 		rate = steer_return_rate
 	_steer_input = move_toward(_steer_input, steer_input, rate * delta)
-	_steer = _steer_input * _steer_limit(_forward_speed)
+	# S-curve on the input: the front wheels leave centre, reach full lock and
+	# come back to straight with zero steering speed at both ends. No jump.
+	_steer = _smooth01(_steer_input) * _steer_limit(_forward_speed)
 
 
 ## The body turns toward what the steering asks for with a very short delay,
@@ -490,16 +512,22 @@ func _apply_engine(v_forward: float, delta: float) -> float:
 		# Wet asphalt limits the pull at low speed, not the engine power.
 		var pull := minf(traction_acceleration * lerpf(1.0, surface, 0.7), power_to_mass / maxf(speed, 1.0))
 		if _shift_time > 0.0:
-			pull *= 0.85
+			# Smooth half-sine dip: it starts and ends at zero, so the car
+			# eases off and on through a gear change without a kick.
+			var dip := 1.0 - clampf(_shift_time / SHIFT_DIP_TIME, 0.0, 1.0)
+			pull *= 1.0 - SHIFT_DIP * sin(PI * dip)
 		v_forward += pull * _throttle * delta
 	elif _throttle > 0.0:
 		v_forward = minf(v_forward + brake_deceleration * surface * _throttle * delta, 0.0)
 
 	if _brake > 0.0:
-		if v_forward > 0.3:
-			# A drift keeps more of the speed than straight-line braking.
-			var braking := brake_deceleration * surface * lerpf(1.0, 0.6, _drift)
-			v_forward = maxf(v_forward - braking * _brake * delta, 0.0)
+		if v_forward > 0.0:
+			# Full braking eases into reverse near standstill, so stopping and
+			# rolling back is one smooth move with no dip or kick.
+			var full := brake_deceleration * surface * lerpf(1.0, 0.6, _drift)
+			var blend := _smooth01(clampf(v_forward / 1.0, 0.0, 1.0))
+			var braking := lerpf(reverse_acceleration, full, blend)
+			v_forward = maxf(v_forward - braking * _brake * delta, -max_reverse_speed)
 		else:
 			v_forward = maxf(v_forward - reverse_acceleration * _brake * delta, -max_reverse_speed)
 

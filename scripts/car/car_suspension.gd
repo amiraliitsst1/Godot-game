@@ -8,14 +8,14 @@ extends RefCounted
 ## pothole can never make the car stick, fly or roll over.
 
 const BODY_FREQUENCY := 11.3  # rad/s, about 1.8 Hz like a soft sedan
-const BODY_DAMPING := 0.28
+const BODY_DAMPING := 0.42
 const WHEEL_FREQUENCY := 26.0
 const WHEEL_DAMPING := 0.4
 ## Height of the point the body rotates around, in metres.
 const PIVOT := Vector3(0.0, 0.5, 0.0)
 ## Body angle in radians per m/s^2: dive and squat, and roll in corners.
 const PITCH_PER_ACCEL := 0.0042
-const ROLL_PER_ACCEL := 0.0060
+const ROLL_PER_ACCEL := 0.0064
 
 var _body: Node3D
 var _wheels: Array[Node3D] = []
