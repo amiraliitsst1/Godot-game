@@ -5,7 +5,7 @@ extends RefCounted
 const LOW := 0
 const MEDIUM := 1
 const HIGH := 2
-const NAMES: Array[String] = ["LOW", "MEDIUM", "HIGH"]
+const NAMES: Array[String] = ["کم", "متوسط", "زیاد"]
 
 static var _quality := -1
 

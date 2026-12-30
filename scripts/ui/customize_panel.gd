@@ -9,9 +9,9 @@ signal done
 signal notice(text: String, ok: bool)
 
 const TABS: Array = [
-	["engine", "ENGINE"], ["accel", "ACCELERATION"], ["handling", "HANDLING"],
-	["brakes", "BRAKES"], ["stability", "STABILITY"],
-	["color", "BODY COLOR"], ["rims", "RIMS"],
+	["engine", "موتور"], ["accel", "شتاب"], ["handling", "کنترل"],
+	["brakes", "ترمز"], ["stability", "پایداری"],
+	["color", "رنگ بدنه"], ["rims", "رینگ"],
 ]
 const PANEL_WIDTH := 364.0
 
@@ -29,11 +29,14 @@ func _ready() -> void:
 	# Touches between the panels still turn the car.
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var safe := UiTheme.safe_margins(get_viewport())
+	var screen := get_viewport().get_visible_rect().size
 
+	# Right-to-left: tabs on the right, details panel on the left.
 	var tabs := VBoxContainer.new()
+	tabs.layout_direction = Control.LAYOUT_DIRECTION_RTL
 	tabs.add_theme_constant_override("separation", 8)
 	add_child(tabs)
-	tabs.position = Vector2(28.0 + safe.x, 116.0 + safe.y)
+	tabs.position = Vector2(screen.x - 230.0 - 28.0 - safe.z, 116.0 + safe.y)
 	for entry in TABS:
 		var tab_id := String(entry[0])
 		var button := UiTheme.button("Tab_" + tab_id, String(entry[1]), "dark", Vector2(230, 68))
@@ -48,21 +51,22 @@ func _ready() -> void:
 	style.content_margin_right = 24
 	panel.add_theme_stylebox_override("panel", style)
 	add_child(panel)
-	panel.set_anchors_preset(Control.PRESET_TOP_RIGHT)
-	panel.offset_left = -(PANEL_WIDTH + 76.0) - safe.z
+	panel.set_anchors_preset(Control.PRESET_TOP_LEFT)
+	panel.offset_left = 28.0 + safe.x
 	panel.offset_right = panel.offset_left
 	panel.offset_top = 116.0 + safe.y
 	panel.offset_bottom = panel.offset_top
 	_content = VBoxContainer.new()
+	_content.layout_direction = Control.LAYOUT_DIRECTION_RTL
 	_content.custom_minimum_size = Vector2(PANEL_WIDTH, 0)
 	_content.add_theme_constant_override("separation", 14)
 	panel.add_child(_content)
 
-	var finish := UiTheme.button("CustomizeDoneButton", "DONE", "orange", Vector2(220, 76), "check")
+	var finish := UiTheme.button("CustomizeDoneButton", "انجام شد", "orange", Vector2(220, 76), "check")
 	finish.pressed.connect(done.emit)
 	add_child(finish)
-	finish.set_anchors_preset(Control.PRESET_TOP_RIGHT)
-	finish.offset_left = -248.0 - safe.z
+	finish.set_anchors_preset(Control.PRESET_TOP_LEFT)
+	finish.offset_left = 28.0 + safe.x
 	finish.offset_right = finish.offset_left
 	finish.offset_top = 22.0 + safe.y
 	finish.offset_bottom = finish.offset_top
@@ -114,7 +118,7 @@ func _show_tab(tab_id: String) -> void:
 func _build_upgrade(kind: String) -> void:
 	var levels := CarCatalog.levels(_id)
 	var current := int(levels[kind])
-	_content.add_child(UiTheme.label("LEVEL %d / %d" % [current, CarCatalog.MAX_LEVEL], 22, UiTheme.WARM))
+	_content.add_child(UiTheme.label("سطح %s از %s" % [Fa.num(current), Fa.num(CarCatalog.MAX_LEVEL)], 22, UiTheme.WARM))
 
 	var pips := HBoxContainer.new()
 	pips.add_theme_constant_override("separation", 10)
@@ -130,19 +134,20 @@ func _build_upgrade(kind: String) -> void:
 	var stock_levels := levels.duplicate()
 	stock_levels[kind] = 0
 	var stock := CarCatalog.stats(_id, stock_levels)
-	var text := "STOCK\n%s\n\nNOW\n%s" % [_effect(kind, stock), _effect(kind, now)]
+	var text := "کارخانه\n%s\n\nفعلی\n%s" % [_effect(kind, stock), _effect(kind, now)]
 	if current < CarCatalog.MAX_LEVEL:
 		var next_levels := levels.duplicate()
 		next_levels[kind] = current + 1
-		text += "\n\nNEXT LEVEL\n%s" % _effect(kind, CarCatalog.stats(_id, next_levels))
-	_content.add_child(UiTheme.label(text, 18, UiTheme.TEXT, false))
+		text += "\n\nسطح بعدی\n%s" % _effect(kind, CarCatalog.stats(_id, next_levels))
+	_content.add_child(UiTheme.label(text, 17, UiTheme.TEXT, false))
 
 	var full := current >= CarCatalog.MAX_LEVEL
-	var label := "MAX"
+	var label := "حداکثر سطح"
 	if not full:
 		var price := Economy.cost(Economy.upgrade_price(current))
-		label = "UPGRADE  FREE" if price == 0 else "UPGRADE  %s" % Economy.format(price)
+		label = "ارتقا  رایگان" if price == 0 else "ارتقا  %s سکه" % Economy.format(price)
 	var raise := UiTheme.button("UpgradeButton", label, "orange", Vector2(PANEL_WIDTH, 80))
+	raise.add_theme_font_size_override("font_size", 24)
 	raise.disabled = full
 	raise.pressed.connect(_upgrade.bind(kind))
 	_content.add_child(raise)
@@ -151,20 +156,21 @@ func _build_upgrade(kind: String) -> void:
 func _effect(kind: String, stats: Dictionary) -> String:
 	match kind:
 		"engine":
-			return "Top speed %d km/h" % int(round(float(stats["top_kmh"])))
+			return "حداکثر سرعت %s کیلومتر بر ساعت" % Fa.num(int(round(float(stats["top_kmh"]))))
 		"accel":
-			return "0-100 km/h in %.2f s" % float(stats["time_100"])
+			return "صفر تا ۱۰۰ در %s ثانیه" % Fa.dec(float(stats["time_100"]), 2)
 		"handling":
-			return "Lane change speed %.1f m/s" % float(stats["lane_speed"])
+			return "سرعت تعویض خط %s متر بر ثانیه" % Fa.dec(float(stats["lane_speed"]), 1)
 		"brakes":
-			return "Stops from 100 km/h in %.1f m" % float(stats["brake_m"])
-	return "Slide angle %.1f deg, wet grip %d%%" % [float(stats["slide"]), int(round(float(stats["wet"]) * 100.0))]
+			return "توقف از ۱۰۰ در %s متر" % Fa.dec(float(stats["brake_m"]), 1)
+	return "زاویه لغزش %s درجه، چسبندگی خیس %s٪" % [Fa.dec(float(stats["slide"]), 1),
+			Fa.num(int(round(float(stats["wet"]) * 100.0)))]
 
 
 func _upgrade(kind: String) -> void:
 	var price := Economy.cost(Economy.upgrade_price(CarCatalog.level(_id, kind)))
 	if Economy.buy_upgrade(_id, kind):
-		notice.emit("UPGRADE INSTALLED!", true)
+		notice.emit("ارتقا نصب شد!", true)
 	else:
 		notice.emit(_short_of(price), false)
 	# Deferred: this rebuilds the button that is being pressed.
@@ -173,8 +179,8 @@ func _upgrade(kind: String) -> void:
 
 func _short_of(price: int) -> String:
 	if Economy.money() >= price:
-		return "COULD NOT SAVE - TRY AGAIN"
-	return "NOT ENOUGH COINS - %s MORE NEEDED" % Economy.format(price - Economy.money())
+		return "ذخیره نشد - دوباره تلاش کن"
+	return "سکه کافی نیست - %s سکه دیگر لازم است" % Economy.format(price - Economy.money())
 
 
 # --- Looks -----------------------------------------------------------------
@@ -189,7 +195,7 @@ func _build_colors() -> void:
 
 func _build_rims() -> void:
 	if not CarCatalog.has_rims(_id):
-		var note := UiTheme.label("This model has its tyre and rim\nin one piece, so its rims\ncannot be changed.", 18,
+		var note := UiTheme.label("این مدل لاستیک و رینگ یکپارچه دارد،\nپس رینگ آن قابل تغییر نیست.", 18,
 				UiTheme.MUTED, false)
 		_content.add_child(note)
 		return
@@ -221,7 +227,8 @@ func _add_swatches(prefix: String, kind: String, colors: Array[Color], chosen: i
 		style.border_color = UiTheme.WARM if marked else Color(1, 1, 1, 0.45)
 		if not Economy.owns_look(_id, kind, i):
 			# Locked looks carry their price.
-			swatch.text = str(Economy.look_price(kind))
+			swatch.text = Fa.num(Economy.look_price(kind))
+			swatch.layout_direction = Control.LAYOUT_DIRECTION_LTR
 			swatch.add_theme_font_override("font", UiTheme.FONT_BOLD)
 			swatch.add_theme_font_size_override("font_size", 18)
 			swatch.add_theme_color_override("font_outline_color", Color.BLACK)
@@ -234,7 +241,7 @@ func _add_swatches(prefix: String, kind: String, colors: Array[Color], chosen: i
 
 
 func _add_restore() -> void:
-	var restore := UiTheme.button("RestoreLookButton", "ORIGINAL LOOK", "dark", Vector2(PANEL_WIDTH, 64))
+	var restore := UiTheme.button("RestoreLookButton", "ظاهر اصلی", "dark", Vector2(PANEL_WIDTH, 64))
 	restore.add_theme_font_size_override("font_size", 22)
 	restore.pressed.connect(_restore)
 	_content.add_child(restore)
@@ -248,13 +255,13 @@ func _pick_look(kind: String, index: int) -> void:
 		if _pending != index:
 			_pending = index
 			_repaint()
-			notice.emit("%d COINS - TAP AGAIN TO BUY" % price, true)
+			notice.emit("%s سکه - برای خرید دوباره بزن" % Fa.num(price), true)
 			_show_tab.call_deferred(_tab)
 			return
 		if not Economy.buy_look(_id, kind, index):
 			notice.emit(_short_of(price), false)
 			return
-		notice.emit("PURCHASED!", true)
+		notice.emit("خریداری شد!", true)
 	_pending = -1
 	if kind == "color":
 		CarCatalog.set_color(_id, index)

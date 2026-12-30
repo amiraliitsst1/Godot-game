@@ -123,7 +123,7 @@ func _check() -> void:
 		if Economy.complete_mission(String(mission["id"]), reward):
 			run_rewards += reward
 			run_completed += 1
-			_announce("MISSION COMPLETE: %s   +%s COINS" % [mission["title"], Economy.format(reward)])
+			_announce("مأموریت کامل شد: %s   +%s سکه" % [mission["title"], Economy.format(reward)])
 		_active.remove_at(index)
 
 

@@ -91,11 +91,11 @@ func end_run() -> void:
 	save_best()
 
 
-## "350 m" for short runs, "1.25 km" from one kilometre.
+## "۳۵۰ متر" for short runs, "۱٫۲۵ کیلومتر" from one kilometre.
 static func format_distance(metres: float) -> String:
 	if metres < 1000.0:
-		return "%d m" % int(metres)
-	return "%.2f km" % (metres / 1000.0)
+		return "%s متر" % Fa.num(int(metres))
+	return "%s کیلومتر" % Fa.dec(metres / 1000.0, 2)
 
 
 func get_multiplier() -> float:
@@ -193,11 +193,11 @@ func _award_pass(same_direction: bool, room: float) -> bool:
 	combo_left = COMBO_TIME
 	best_combo = maxi(best_combo, combo)
 	var base := OVERTAKE_POINTS if overtake else 0
-	var text := "OVERTAKE"
+	var text := "سبقت"
 	if near:
 		var close := room <= CLOSE_MISS_ROOM
 		base += CLOSE_MISS_POINTS if close else NEAR_MISS_POINTS
-		text = "CLOSE CALL" if close else "NEAR MISS"
+		text = "عبور پرخطر" if close else "عبور نزدیک"
 	_add(text, base)
 	return true
 

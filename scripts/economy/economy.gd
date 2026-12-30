@@ -66,17 +66,12 @@ static func money() -> int:
 
 
 static func money_text() -> String:
-	return "UNLIMITED" if is_developer() else format(money())
+	return "نامحدود" if is_developer() else format(money())
 
 
-## 12500 -> "12,500".
+## 12500 -> "۱۲٬۵۰۰" (Persian digits).
 static func format(amount: int) -> String:
-	var digits := str(absi(amount))
-	var result := ""
-	while digits.length() > 3:
-		result = "," + digits.substr(digits.length() - 3) + result
-		digits = digits.substr(0, digits.length() - 3)
-	return ("-" if amount < 0 else "") + digits + result
+	return Fa.num(amount)
 
 
 static func add_money(amount: int) -> void:

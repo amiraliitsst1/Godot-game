@@ -85,13 +85,13 @@ func _show_car() -> void:
 	_load_ms = (Time.get_ticks_usec() - started) / 1000.0
 	print("[load] garage car %s: %.1f ms" % [id, _load_ms])
 	_name_label.text = String(car["name"])
-	_count_label.text = "%d / %d" % [_index + 1, CarCatalog.CARS.size()]
+	_count_label.text = "%s از %s" % [Fa.num(_index + 1), Fa.num(CarCatalog.CARS.size())]
 	if OS.is_debug_build():
 		# Timings for testing on a phone; not shown in release builds.
 		_count_label.text += "   (load %.0f ms, game %.0f ms)" % [_load_ms, CarVisuals.last_load_ms]
 	var stats := CarCatalog.stats(id, CarCatalog.levels(id))
-	_speed_label.text = "TOP %d km/h  -  0-100 in %.1f s" % [
-			int(round(float(stats["top_kmh"]))), float(stats["time_100"])]
+	_speed_label.text = "حداکثر %s کیلومتر بر ساعت  -  صفر تا ۱۰۰ در %s ثانیه" % [
+			Fa.num(int(round(float(stats["top_kmh"])))), Fa.dec(float(stats["time_100"]), 1)]
 	var keys := ["speed", "accel", "handling"]
 	for i in 3:
 		create_tween().tween_property(_bars[i], "value", float(stats[keys[i]]), 0.3)
@@ -130,18 +130,18 @@ func _refresh_select() -> void:
 	var id := _current_id()
 	var price := Economy.car_price(id)
 	var owned := Economy.owns_car(id)
-	_money_label.text = "COINS  %s" % Economy.money_text()
+	_money_label.text = "سکه: %s" % Economy.money_text()
 	if Economy.is_developer():
-		_price_label.text = "PRICE %s - FREE (DEV)" % Economy.format(price) if price > 0 else "FREE"
+		_price_label.text = "قیمت %s - رایگان (توسعه‌دهنده)" % Economy.format(price) if price > 0 else "رایگان"
 	elif owned:
-		_price_label.text = "OWNED"
+		_price_label.text = "خریداری‌شده"
 	else:
-		_price_label.text = "LOCKED - PRICE %s" % Economy.format(price)
+		_price_label.text = "قفل - قیمت %s" % Economy.format(price)
 	var chosen := owned and id == CarCatalog.selected_id()
 	if not owned:
-		_select_button.text = "BUY  %s" % Economy.format(price)
+		_select_button.text = "خرید  %s" % Economy.format(price)
 	else:
-		_select_button.text = "SELECTED" if chosen else "SELECT"
+		_select_button.text = "انتخاب‌شده" if chosen else "انتخاب"
 	_select_button.disabled = chosen
 	_customize_button.visible = owned
 
@@ -187,16 +187,16 @@ func _on_main_button() -> void:
 	if Economy.owns_car(id):
 		CarCatalog.select(id)
 	elif Economy.buy_car(id):
-		_show_notice("PURCHASED! THE CAR IS YOURS", true)
+		_show_notice("خریداری شد! خودرو از آن توست", true)
 	elif not Economy.can_pay(price):
-		_show_notice("NOT ENOUGH COINS - %s MORE NEEDED" % Economy.format(price - Economy.money()), false)
+		_show_notice("سکه کافی نیست - %s سکه دیگر لازم است" % Economy.format(price - Economy.money()), false)
 	else:
-		_show_notice("COULD NOT SAVE - TRY AGAIN", false)
+		_show_notice("ذخیره نشد - دوباره تلاش کن", false)
 	_refresh_select()
 
 
 func _show_notice(text: String, ok: bool) -> void:
-	_money_label.text = "COINS  %s" % Economy.money_text()
+	_money_label.text = "سکه: %s" % Economy.money_text()
 	_notice_label.text = text
 	_notice_label.add_theme_color_override("font_color",
 			Color(0.45, 1.0, 0.55) if ok else Color(1.0, 0.45, 0.4))
@@ -359,10 +359,11 @@ func _contact_shadow() -> MeshInstance3D:
 
 func _build_ui() -> void:
 	var safe := UiTheme.safe_margins(get_viewport())
-	var back := UiTheme.button("GarageBackButton", "BACK", "dark", Vector2(180, 76), "home")
+	# Right-to-left: BACK on the right, CUSTOMIZE and the stats on the left.
+	var back := UiTheme.button("GarageBackButton", "بازگشت", "dark", Vector2(180, 76), "home")
 	back.pressed.connect(_on_back_pressed)
-	_place(back, Control.PRESET_TOP_LEFT, Vector2(28.0 + safe.x, 22.0 + safe.y))
-	var title := UiTheme.label("GARAGE", 38)
+	_place(back, Control.PRESET_TOP_RIGHT, Vector2(-208.0 - safe.z, 22.0 + safe.y))
+	var title := UiTheme.label("گاراژ", 38)
 	title.custom_minimum_size = Vector2(400, 0)
 	_place(title, Control.PRESET_CENTER_TOP, Vector2(-200.0, 24.0 + safe.y))
 
@@ -377,9 +378,10 @@ func _build_ui() -> void:
 	_count_label = UiTheme.label("", 16, UiTheme.MUTED, false)
 	stats.add_child(_count_label)
 	_bars.clear()
-	for title_text in ["SPEED", "ACCELERATION", "HANDLING"]:
+	stats.layout_direction = Control.LAYOUT_DIRECTION_RTL
+	for title_text in ["سرعت", "شتاب", "کنترل"]:
 		var caption := UiTheme.label(title_text, 18)
-		caption.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+		caption.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 		stats.add_child(caption)
 		var bar := ProgressBar.new()
 		bar.max_value = 1.0
@@ -394,37 +396,39 @@ func _build_ui() -> void:
 	stats.add_child(_speed_label)
 	_price_label = UiTheme.label("", 18)
 	stats.add_child(_price_label)
-	_place(panel, Control.PRESET_CENTER_RIGHT, Vector2(-380.0 - safe.z, -150.0))
+	_place(panel, Control.PRESET_CENTER_LEFT, Vector2(28.0 + safe.x, -150.0))
 
 	var row := HBoxContainer.new()
+	row.layout_direction = Control.LAYOUT_DIRECTION_RTL
 	row.add_theme_constant_override("separation", 22)
-	var previous := UiTheme.button("PreviousCarButton", "<", "blue", Vector2(120, 96))
-	previous.add_theme_font_size_override("font_size", 44)
+	var previous := UiTheme.button("PreviousCarButton", "قبلی", "blue", Vector2(130, 96))
+	previous.add_theme_font_size_override("font_size", 24)
 	previous.pressed.connect(_step.bind(-1))
 	row.add_child(previous)
 	_name_label = UiTheme.label("", 30)
 	_name_label.custom_minimum_size = Vector2(360, 96)
 	_name_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	row.add_child(_name_label)
-	var forward := UiTheme.button("NextCarButton", ">", "blue", Vector2(120, 96))
-	forward.add_theme_font_size_override("font_size", 44)
+	var forward := UiTheme.button("NextCarButton", "بعدی", "blue", Vector2(130, 96))
+	forward.add_theme_font_size_override("font_size", 24)
 	forward.pressed.connect(_step.bind(1))
 	row.add_child(forward)
-	_select_button = UiTheme.button("SelectCarButton", "SELECT", "orange", Vector2(260, 96), "check")
+	_select_button = UiTheme.button("SelectCarButton", "انتخاب", "orange", Vector2(260, 96), "check")
+	_select_button.add_theme_font_size_override("font_size", 24)
 	_select_button.pressed.connect(_on_main_button)
 	row.add_child(_select_button)
-	# Width: 120 + 360 + 120 + 260 and three gaps.
-	_place(row, Control.PRESET_CENTER_BOTTOM, Vector2(-463.0, -124.0 - safe.w))
+	# Width: 130 + 360 + 130 + 260 and three gaps.
+	_place(row, Control.PRESET_CENTER_BOTTOM, Vector2(-473.0, -124.0 - safe.w))
 
-	_customize_button = UiTheme.button("CustomizeButton", "CUSTOMIZE", "blue", Vector2(280, 76), "gear")
+	_customize_button = UiTheme.button("CustomizeButton", "شخصی‌سازی", "blue", Vector2(280, 76), "gear")
 	_customize_button.pressed.connect(_show_customize.bind(true))
-	_place(_customize_button, Control.PRESET_TOP_RIGHT, Vector2(-308.0 - safe.z, 22.0 + safe.y))
+	_place(_customize_button, Control.PRESET_TOP_LEFT, Vector2(28.0 + safe.x, 22.0 + safe.y))
 
 	_money_label = UiTheme.label("", 26, UiTheme.WARM)
 	_money_label.custom_minimum_size = Vector2(500, 0)
 	_place(_money_label, Control.PRESET_CENTER_TOP, Vector2(-250.0, 72.0 + safe.y))
 	if Economy.is_developer():
-		var badge := UiTheme.label("DEVELOPER: %s - EVERYTHING IS FREE" % Economy.DEVELOPER_NAME,
+		var badge := UiTheme.label("توسعه‌دهنده: %s - همه‌چیز رایگان است" % Economy.DEVELOPER_NAME,
 				16, UiTheme.ACCENT)
 		badge.custom_minimum_size = Vector2(600, 0)
 		_place(badge, Control.PRESET_CENTER_TOP, Vector2(-300.0, 106.0 + safe.y))

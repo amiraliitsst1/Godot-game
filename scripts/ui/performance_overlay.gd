@@ -47,8 +47,9 @@ func _process(delta: float) -> void:
 	var fps := float(_frames) / _elapsed
 	var avg_ms := _total_ms / maxf(float(_frames), 1.0)
 	var draw_calls := int(Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME))
-	_label.text = "FPS %.0f | frame %.1f ms | worst %.1f ms | slow %d/%d | draw %d" % [
-		fps, avg_ms, _worst_ms, _slow_frames, _frames, draw_calls]
+	_label.text = "%s فریم بر ثانیه | فریم %s میلی‌ثانیه | بدترین %s | کند %s/%s | ترسیم %s" % [
+			Fa.num(int(round(fps))), Fa.dec(avg_ms), Fa.dec(_worst_ms), Fa.num(_slow_frames),
+			Fa.num(_frames), Fa.num(draw_calls)]
 	_elapsed = 0.0
 	_frames = 0
 	_slow_frames = 0

@@ -15,19 +15,14 @@ extends Node3D
 ## The Zamyad pickup is always an aggressive driver with extra-short gaps,
 ## quick lane changes and late braking.
 
-const MODEL_IDS: Array[String] = ["132", "206h", "405slx", "L90", "saipa nasim", "zamyad"]
-
-const MODEL_SCENES := {
-	"132": preload("res://assets/models/traffic/132.FBX"),
-	"206h": preload("res://assets/models/traffic/206h.FBX"),
-	"405slx": preload("res://assets/models/traffic/405slx.FBX"),
-	"L90": preload("res://assets/models/traffic/L90.FBX"),
-	"saipa nasim": preload("res://assets/models/traffic/saipa nasim.FBX"),
-	"zamyad": preload("res://assets/models/traffic/zamyad.FBX"),
-}
+## Iranian traffic models: Pride 132, Peugeot 206, Peugeot 405, Samand (L90),
+## Saipa Nasim, Zamyad pickup, Dena, Paykan, Nissan Blue and the police car.
+const MODEL_IDS: Array[String] = ["132", "206h", "405slx", "L90", "saipa nasim", "zamyad",
+		"dena", "paykan", "nissan", "police"]
 
 ## Size (half extents in metres) and mass (kg) of each model.
-## Measured from the imported mesh bounds of each FBX.
+## Measured from the imported mesh bounds of each FBX (the Paykan and the
+## Nissan use the dimensions of the real cars).
 const MODEL_SPECS := {
 	"132": {"half_width": 0.86, "half_length": 1.93, "mass": 1050.0},
 	"206h": {"half_width": 0.95, "half_length": 1.90, "mass": 1100.0},
@@ -35,6 +30,10 @@ const MODEL_SPECS := {
 	"L90": {"half_width": 0.91, "half_length": 2.09, "mass": 1250.0},
 	"saipa nasim": {"half_width": 0.85, "half_length": 1.78, "mass": 950.0},
 	"zamyad": {"half_width": 0.96, "half_length": 2.32, "mass": 1650.0},
+	"dena": {"half_width": 0.92, "half_length": 2.20, "mass": 1300.0},
+	"paykan": {"half_width": 0.81, "half_length": 2.13, "mass": 1000.0},
+	"nissan": {"half_width": 0.85, "half_length": 2.32, "mass": 1400.0},
+	"police": {"half_width": 0.91, "half_length": 2.09, "mass": 1250.0},
 }
 
 enum Driver { CALM, NORMAL, AGGRESSIVE }
@@ -82,10 +81,6 @@ const BLINK_PERIOD := 0.7
 ## Cars farther than this from the camera are hidden (the fog is already thick
 ## at this distance), which cuts draw calls on Android.
 const VISIBILITY_RANGE := 330.0
-
-## Merged model meshes shared by all cars: model_id -> dictionary with the
-## opaque and transparent ArrayMesh and the material key of each surface.
-static var _model_cache: Dictionary = {}
 
 var active := false
 ## True only for the stand-in that represents the player in traffic sensing.
@@ -169,12 +164,13 @@ func setup(p_model_id: String, p_paint: Color) -> void:
 		mass = float(spec["mass"])
 		_applied_color = Color(-1.0, -1.0, -1.0)
 		_place_lamps()
+		PoliceCarKit.apply(self, p_model_id)
 	if p_paint != _applied_color:
 		_apply_paint(p_paint)
 
 
 func _build_model(p_model_id: String) -> void:
-	var cache := _get_model_cache(p_model_id)
+	var cache := TrafficModelCache.get_cache(p_model_id)
 	_model_node = Node3D.new()
 	_model_node.name = "Model"
 	# Every traffic FBX has its front toward +Z. Turn it to face -Z, so the
@@ -214,83 +210,6 @@ func _apply_paint(paint: Color) -> void:
 				_clear_node.set_surface_override_material(i, material)
 	_applied_color = paint
 	paint_color = paint
-
-
-## Builds (once per model) a merged mesh with one surface per material, so a
-## whole traffic car needs one MeshInstance3D per material group instead of the
-## 13-29 separate mesh nodes of the imported FBX. The tuned materials are
-## applied before merging, so every surface key keeps its original look.
-static func _get_model_cache(p_model_id: String) -> Dictionary:
-	if _model_cache.has(p_model_id):
-		return _model_cache[p_model_id] as Dictionary
-	var packed := MODEL_SCENES[p_model_id] as PackedScene
-	var instance := packed.instantiate() as Node3D
-	TrafficMaterials.apply_to(instance, p_model_id, TrafficMaterials.WHITE_PAINT)
-	var entries: Array = []
-	_collect_surfaces(instance, Transform3D.IDENTITY, entries)
-
-	var opaque_buckets := {}
-	var opaque_materials := {}
-	var clear_buckets := {}
-	var clear_materials := {}
-	for entry in entries:
-		var key: String = entry[0]
-		var material: Material = entry[1]
-		var standard := material as StandardMaterial3D
-		var clear := standard != null and standard.transparency != BaseMaterial3D.TRANSPARENCY_DISABLED
-		var buckets := clear_buckets if clear else opaque_buckets
-		var materials := clear_materials if clear else opaque_materials
-		if not buckets.has(key):
-			buckets[key] = []
-			materials[key] = material
-		(buckets[key] as Array).append([entry[2], entry[3], entry[4]])
-
-	var result := {}
-	var opaque := _merge_buckets(opaque_buckets, opaque_materials)
-	result["opaque_mesh"] = opaque[0]
-	result["opaque_keys"] = opaque[1]
-	var clear := _merge_buckets(clear_buckets, clear_materials)
-	result["clear_mesh"] = clear[0]
-	result["clear_keys"] = clear[1]
-	instance.free()
-	_model_cache[p_model_id] = result
-	return result
-
-
-static func _collect_surfaces(node: Node, xform: Transform3D, out: Array) -> void:
-	var next := xform
-	if node is Node3D:
-		next = xform * (node as Node3D).transform
-	if node is MeshInstance3D:
-		var mesh_instance := node as MeshInstance3D
-		if mesh_instance.visible and mesh_instance.mesh != null:
-			var mesh := mesh_instance.mesh
-			for surface in mesh.get_surface_count():
-				var material := mesh_instance.get_active_material(surface)
-				if material == null:
-					continue
-				out.append([String(material.resource_name), material, mesh, surface, next])
-	for child in node.get_children():
-		_collect_surfaces(child, next, out)
-
-
-## Merges the surfaces of each material into one ArrayMesh surface.
-## Returns [mesh_or_null, PackedStringArray of surface material keys].
-static func _merge_buckets(buckets: Dictionary, materials: Dictionary) -> Array:
-	var keys := PackedStringArray()
-	var merged: ArrayMesh = null
-	for key in buckets:
-		var tool := SurfaceTool.new()
-		tool.begin(Mesh.PRIMITIVE_TRIANGLES)
-		for item in buckets[key]:
-			tool.append_from(item[0] as Mesh, int(item[1]), item[2] as Transform3D)
-		if merged == null:
-			merged = ArrayMesh.new()
-		merged = tool.commit(merged)
-		var surface_index := merged.get_surface_count() - 1
-		merged.surface_set_material(surface_index, materials[key] as Material)
-		keys.append(String(key))
-	return [merged, keys]
 
 
 ## Gives the car a personality. It keeps it until it is recycled.

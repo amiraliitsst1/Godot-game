@@ -8,6 +8,8 @@ extends RefCounted
 ## lights, plates, badges, rims, grilles and tyres stay as the models made them.
 
 const WHITE_PAINT := Color(0.90, 0.91, 0.92)
+## The classic light blue of the Iranian Nissan pickup (نیسان آبی).
+const NISSAN_BLUE := Color(0.33, 0.57, 0.82)
 
 ## Material name of the painted body shell in each model. Zamyad is not in
 ## this table because its body uses the textured livery paint shader.
@@ -17,7 +19,11 @@ const BODY_KEYS := {
 	"405slx": "body",
 	"L90": "body",
 	"saipa nasim": "07 - Default",
+	"paykan": "body",
+	"nissan": "body",
 }
+## A model id that reuses the materials of another model (L90 = Samand).
+const MODEL_ALIAS := {"police": "L90"}
 
 ## Realistic car paint colours: [colour, metallic, roughness].
 ## White, silver, grey and black are more common in traffic (see PALETTE_WEIGHTS).
@@ -171,6 +177,9 @@ static func _hide_helper_nodes(root: Node, model_id: String) -> void:
 
 
 static func _get_material(model_id: String, key: String, body_color: Color) -> Material:
+	if model_id == "dena":
+		return _dena_material(key, body_color)
+	model_id = String(MODEL_ALIAS.get(model_id, model_id))
 	if BODY_KEYS.has(model_id) and key == String(BODY_KEYS[model_id]):
 		return _paint(model_id, body_color)
 	if key == "03 - Default" and model_id == "zamyad":
@@ -200,6 +209,23 @@ static func _paint(model_id: String, color: Color) -> StandardMaterial3D:
 	# the body surface again when the paint colour changes.
 	material.resource_name = String(BODY_KEYS.get(model_id, "body"))
 	_paint_materials[cache_key] = material
+	return material
+
+
+## The Dena is the player car model: its tuned materials come from
+## CarMaterials and are cached here per paint colour.
+static func _dena_material(key: String, body_color: Color) -> Material:
+	var cache_key := "dena|" + key + "|" + body_color.to_html(false)
+	if _materials.has(cache_key):
+		return _materials[cache_key] as Material
+	var material: Material = null
+	if key == "Dena_CarPaint":
+		material = CarMaterials._paint(body_color)
+	else:
+		material = CarMaterials._build(key, body_color)
+	if material != null:
+		material.resource_name = key
+		_materials[cache_key] = material
 	return material
 
 

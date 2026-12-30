@@ -3,8 +3,9 @@ extends RefCounted
 ## One look for every screen: font, colours, panels, buttons and sliders.
 ## Textures are drawn by tools/build_ui_assets.py.
 
-const FONT_BOLD: Font = preload("res://assets/fonts/Poppins-Bold.ttf")
-const FONT_MEDIUM: Font = preload("res://assets/fonts/Poppins-Medium.ttf")
+## Vazirmatn has the Persian letters and the joined shapes of Arabic script.
+const FONT_BOLD: Font = preload("res://assets/fonts/Vazirmatn-Bold.ttf")
+const FONT_MEDIUM: Font = preload("res://assets/fonts/Vazirmatn-Medium.ttf")
 
 const TEXT := Color(0.96, 0.98, 1.0)
 const MUTED := Color(0.66, 0.76, 0.9)
@@ -22,9 +23,18 @@ static func box(texture_name: String, margin: float = 36.0) -> StyleBoxTexture:
 	return style
 
 
+## Right-to-left layout for a screen or a container: rows start on the right.
+static func rtl(control: Control) -> Control:
+	control.layout_direction = Control.LAYOUT_DIRECTION_RTL
+	return control
+
+
 static func label(text: String, size: int, color: Color = TEXT, bold := true) -> Label:
 	var result := Label.new()
 	result.text = text
+	# Text shaping is automatic (Persian is shaped and ordered by the engine).
+	# LTR here keeps LEFT and RIGHT alignment physical on screen.
+	result.layout_direction = Control.LAYOUT_DIRECTION_LTR
 	result.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	result.add_theme_font_override("font", FONT_BOLD if bold else FONT_MEDIUM)
 	result.add_theme_font_size_override("font_size", size)
@@ -37,6 +47,7 @@ static func button(node_name: String, text: String, color: String, min_size: Vec
 	var result := Button.new()
 	result.name = node_name
 	result.text = text
+	result.layout_direction = Control.LAYOUT_DIRECTION_RTL
 	result.custom_minimum_size = min_size
 	result.focus_mode = Control.FOCUS_NONE
 	result.add_theme_font_override("font", FONT_BOLD)
@@ -86,6 +97,7 @@ static func _track(color: Color) -> StyleBoxFlat:
 ## Full screen dim layer with a centred glass panel. Returns the panel's box.
 static func modal(root: Control) -> VBoxContainer:
 	root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	root.layout_direction = Control.LAYOUT_DIRECTION_RTL
 	root.mouse_filter = Control.MOUSE_FILTER_STOP
 	var dim := ColorRect.new()
 	dim.name = "Dim"
@@ -107,6 +119,7 @@ static func modal(root: Control) -> VBoxContainer:
 	panel.add_theme_stylebox_override("panel", style)
 	center.add_child(panel)
 	var column := VBoxContainer.new()
+	column.layout_direction = Control.LAYOUT_DIRECTION_RTL
 	column.add_theme_constant_override("separation", 14)
 	panel.add_child(column)
 	return column

@@ -8,43 +8,43 @@ extends RefCounted
 ## mission must be done in one run: a crash before the target fails it.
 
 const LIST: Array[Dictionary] = [
-	{"id": "overtake1", "title": "ROAD PASSER", "desc": "Overtake cars going your way.",
+	{"id": "overtake1", "title": "سبقت‌گیر", "desc": "از خودروهایی که هم‌جهت تو می‌روند سبقت بگیر.",
 		"run": false, "goals": [["overtakes", 20]], "reward": 400, "after": ""},
-	{"id": "near1", "title": "LANE WEAVER", "desc": "Make near misses: pass close without touching.",
+	{"id": "near1", "title": "لایی‌کش", "desc": "عبور نزدیک: بدون برخورد از کنار خودروها رد شو.",
 		"run": false, "goals": [["near", 10]], "reward": 500, "after": ""},
-	{"id": "distance1", "title": "ROAD TRIP", "desc": "Drive a total distance.",
+	{"id": "distance1", "title": "سفر جاده‌ای", "desc": "در مجموع مسافت بران.",
 		"run": false, "goals": [["distance", 5000]], "reward": 400, "after": ""},
-	{"id": "clean1", "title": "CLEAN DRIVE", "desc": "Drive in one run without any crash.",
+	{"id": "clean1", "title": "رانندگی بی‌خطا", "desc": "در یک دست، بدون هیچ برخوردی رانندگی کن.",
 		"run": true, "goals": [["distance", 1000]], "reward": 400, "after": ""},
-	{"id": "score1", "title": "POINT HUNTER", "desc": "Reach a score in one run.",
+	{"id": "score1", "title": "شکارچی امتیاز", "desc": "در یک دست به امتیاز هدف برس.",
 		"run": true, "goals": [["score", 3000]], "reward": 400, "after": ""},
-	{"id": "overtake2", "title": "FAST LANE", "desc": "Overtake cars going your way.",
+	{"id": "overtake2", "title": "خط سریع", "desc": "از خودروهایی که هم‌جهت تو می‌روند سبقت بگیر.",
 		"run": false, "goals": [["overtakes", 75]], "reward": 900, "after": "overtake1"},
-	{"id": "near2", "title": "CLOSE SHAVE", "desc": "Make near misses: pass close without touching.",
+	{"id": "near2", "title": "عبور چسبیده", "desc": "عبور نزدیک: بدون برخورد از کنار خودروها رد شو.",
 		"run": false, "goals": [["near", 40]], "reward": 1200, "after": "near1"},
-	{"id": "distance2", "title": "LONG HAUL", "desc": "Drive a total distance.",
+	{"id": "distance2", "title": "جاده‌نورد", "desc": "در مجموع مسافت بران.",
 		"run": false, "goals": [["distance", 20000]], "reward": 1000, "after": "distance1"},
-	{"id": "clean2", "title": "SAFE HANDS", "desc": "Drive in one run without any crash.",
+	{"id": "clean2", "title": "دست‌های امن", "desc": "در یک دست، بدون هیچ برخوردی رانندگی کن.",
 		"run": true, "goals": [["distance", 3000]], "reward": 900, "after": "clean1"},
-	{"id": "score2", "title": "TEN THOUSAND", "desc": "Reach a score in one run.",
+	{"id": "score2", "title": "ده هزار", "desc": "در یک دست به امتیاز هدف برس.",
 		"run": true, "goals": [["score", 10000]], "reward": 1200, "after": "score1"},
-	{"id": "combo1", "title": "ALL ROUNDER", "desc": "All goals in one run, without any crash.",
+	{"id": "combo1", "title": "همه‌فن‌حریف", "desc": "همه اهداف را در یک دست و بدون برخورد انجام بده.",
 		"run": true, "goals": [["overtakes", 10], ["near", 5], ["distance", 2000]], "reward": 1500,
 		"after": "clean1"},
-	{"id": "overtake3", "title": "HIGHWAY KING", "desc": "Overtake cars going your way.",
+	{"id": "overtake3", "title": "پادشاه اتوبان", "desc": "از خودروهایی که هم‌جهت تو می‌روند سبقت بگیر.",
 		"run": false, "goals": [["overtakes", 200]], "reward": 2000, "after": "overtake2"},
-	{"id": "near3", "title": "NEEDLE THREADER", "desc": "Make near misses: pass close without touching.",
+	{"id": "near3", "title": "سوزن‌ران", "desc": "عبور نزدیک: بدون برخورد از کنار خودروها رد شو.",
 		"run": false, "goals": [["near", 100]], "reward": 2500, "after": "near2"},
-	{"id": "distance3", "title": "CROSS COUNTRY", "desc": "Drive a total distance.",
+	{"id": "distance3", "title": "جاده‌های ایران", "desc": "در مجموع مسافت بران.",
 		"run": false, "goals": [["distance", 60000]], "reward": 2500, "after": "distance2"},
-	{"id": "clean3", "title": "UNTOUCHABLE", "desc": "Drive in one run without any crash.",
+	{"id": "clean3", "title": "دست‌نیافتنی", "desc": "در یک دست، بدون هیچ برخوردی رانندگی کن.",
 		"run": true, "goals": [["distance", 6000]], "reward": 2000, "after": "clean2"},
-	{"id": "score3", "title": "SCORE MASTER", "desc": "Reach a score in one run.",
+	{"id": "score3", "title": "استاد امتیاز", "desc": "در یک دست به امتیاز هدف برس.",
 		"run": true, "goals": [["score", 25000]], "reward": 3000, "after": "score2"},
-	{"id": "combo2", "title": "STREET PRO", "desc": "All goals in one run, without any crash.",
+	{"id": "combo2", "title": "حرفه‌ای خیابان", "desc": "همه اهداف را در یک دست و بدون برخورد انجام بده.",
 		"run": true, "goals": [["overtakes", 25], ["near", 12], ["distance", 4000]], "reward": 3000,
 		"after": "combo1"},
-	{"id": "combo3", "title": "LAI KESHI LEGEND", "desc": "All goals in one run, without any crash.",
+	{"id": "combo3", "title": "افسانه لایی‌کشی", "desc": "همه اهداف را در یک دست و بدون برخورد انجام بده.",
 		"run": true, "goals": [["overtakes", 50], ["near", 25], ["distance", 8000]], "reward": 6000,
 		"after": "combo2"},
 ]
@@ -88,12 +88,12 @@ static func fraction(mission: Dictionary, values: Array[int]) -> float:
 static func goal_text(kind: String, value: int, target: int) -> String:
 	match kind:
 		"distance":
-			return "%.2f / %s km" % [value / 1000.0, str(target / 1000.0).trim_suffix(".0")]
+			return "%s / %s کیلومتر" % [Fa.dec(value / 1000.0, 2), Fa.fmt(str(target / 1000.0).trim_suffix(".0"))]
 		"overtakes":
-			return "OVERTAKES %d / %d" % [value, target]
+			return "سبقت %s / %s" % [Fa.num(value), Fa.num(target)]
 		"near":
-			return "NEAR MISSES %d / %d" % [value, target]
-	return "SCORE %s / %s" % [Economy.format(value), Economy.format(target)]
+			return "عبور نزدیک %s / %s" % [Fa.num(value), Fa.num(target)]
+	return "امتیاز %s / %s" % [Economy.format(value), Economy.format(target)]
 
 
 ## Developer only: forget all mission progress, to test them again.

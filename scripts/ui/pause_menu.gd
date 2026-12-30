@@ -16,10 +16,10 @@ func _ready() -> void:
 	_root.name = "PauseRoot"
 	add_child(_root)
 	var column := UiTheme.modal(_root)
-	column.add_child(UiTheme.label("PAUSED", 46))
-	_add(column, "ResumeButton", "RESUME", "blue", "play", resume_requested)
-	_add(column, "PauseSettingsButton", "SETTINGS", "dark", "gear", settings_requested)
-	_add(column, "MainMenuButton", "MAIN MENU", "orange", "home", main_menu_requested)
+	column.add_child(UiTheme.label("توقف بازی", 46))
+	_add(column, "ResumeButton", "ادامه", "blue", "play", resume_requested)
+	_add(column, "PauseSettingsButton", "تنظیمات", "dark", "gear", settings_requested)
+	_add(column, "MainMenuButton", "منوی اصلی", "orange", "home", main_menu_requested)
 	_root.visible = false
 
 

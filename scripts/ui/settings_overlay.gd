@@ -54,16 +54,16 @@ func _build() -> void:
 	_root.name = "SettingsRoot"
 	add_child(_root)
 	var column := UiTheme.modal(_root)
-	column.add_child(UiTheme.label("SETTINGS", 40))
+	column.add_child(UiTheme.label("تنظیمات", 40))
 
 	_slider = _make_slider("EngineVolumeSlider", 0.0, 100.0, 5.0)
-	_value_label = _add_row(column, "ENGINE / EXHAUST VOLUME", _slider)
+	_value_label = _add_row(column, "صدای موتور و اگزوز", _slider)
 	_density = _make_slider("TrafficDensitySlider", 0.0, 100.0, 5.0)
-	_density_label = _add_row(column, "TRAFFIC DENSITY", _density)
+	_density_label = _add_row(column, "تراکم ترافیک", _density)
 	_speed = _make_slider("TrafficSpeedSlider", 50.0, 140.0, 2.5)
-	_speed_label = _add_row(column, "AVERAGE TRAFFIC SPEED", _speed)
+	_speed_label = _add_row(column, "میانگین سرعت ترافیک", _speed)
 	_camera = _make_slider("CameraSensitivitySlider", 30.0, 250.0, 5.0)
-	_camera_label = _add_row(column, "CAMERA SENSITIVITY", _camera)
+	_camera_label = _add_row(column, "حساسیت دوربین", _camera)
 
 	_slider.value_changed.connect(_on_volume_changed)
 	_density.value_changed.connect(_on_traffic_changed)
@@ -81,7 +81,7 @@ func _build() -> void:
 	buttons.add_child(_graphics_button)
 	for button in [_road_button, _graphics_button]:
 		button.add_theme_font_size_override("font_size", 21)
-	var done := UiTheme.button("CloseButton", "DONE", "orange", Vector2(180, 76), "check")
+	var done := UiTheme.button("CloseButton", "انجام شد", "orange", Vector2(180, 76), "check")
 	done.pressed.connect(close)
 	buttons.add_child(done)
 
@@ -100,8 +100,9 @@ func _make_slider(node_name: String, low: float, high: float, step: float) -> HS
 ## Adds a title line with the value on the right, then the slider.
 func _add_row(column: VBoxContainer, title: String, slider: HSlider) -> Label:
 	var header := HBoxContainer.new()
+	header.layout_direction = Control.LAYOUT_DIRECTION_RTL
 	var name_label := UiTheme.label(title, 21, UiTheme.MUTED, false)
-	name_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	name_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	name_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	header.add_child(name_label)
 	var value := UiTheme.label("", 25, UiTheme.ACCENT)
@@ -125,12 +126,12 @@ func _sync() -> void:
 
 
 func _update_labels() -> void:
-	_value_label.text = "%d%%" % int(round(_slider.value))
-	_density_label.text = "%d%%" % int(round(_density.value))
-	_speed_label.text = "%d km/h" % int(round(_speed.value))
-	_camera_label.text = "%d%%" % int(round(_camera.value))
-	_road_button.text = "ROAD: WET" if GameSettings.is_wet_road() else "ROAD: DRY"
-	_graphics_button.text = "GFX: %s" % GraphicsSettings.NAMES[GraphicsSettings.get_quality()]
+	_value_label.text = "%s٪" % Fa.num(int(round(_slider.value)))
+	_density_label.text = "%s٪" % Fa.num(int(round(_density.value)))
+	_speed_label.text = "%s کیلومتر بر ساعت" % Fa.num(int(round(_speed.value)))
+	_camera_label.text = "%s٪" % Fa.num(int(round(_camera.value)))
+	_road_button.text = "جاده: خیس" if GameSettings.is_wet_road() else "جاده: خشک"
+	_graphics_button.text = "گرافیک: %s" % GraphicsSettings.NAMES[GraphicsSettings.get_quality()]
 
 
 func _on_volume_changed(value: float) -> void:

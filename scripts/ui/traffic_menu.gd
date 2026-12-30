@@ -1,7 +1,7 @@
 class_name TrafficMenu
 extends CanvasLayer
 ## Shown after PLAY. The player must choose the traffic direction before the
-## game starts.
+## game starts. Right-to-left layout.
 
 signal direction_selected(mode: int)
 signal settings_requested
@@ -42,26 +42,28 @@ func _build() -> void:
 	_root.name = "MenuRoot"
 	add_child(_root)
 	var column := UiTheme.modal(_root)
-	column.add_child(UiTheme.label("LAI KESHI", 52))
-	column.add_child(UiTheme.label("CHOOSE YOUR ROAD", 20, UiTheme.WARM))
+	column.add_child(UiTheme.label("لایی‌کشی", 52))
+	column.add_child(UiTheme.label("مسیر را انتخاب کن", 20, UiTheme.WARM))
 
 	var cards := HBoxContainer.new()
+	cards.layout_direction = Control.LAYOUT_DIRECTION_RTL
 	cards.add_theme_constant_override("separation", 30)
 	column.add_child(cards)
-	_one_way_button = _add_card(cards, "OneWayButton", "ONE-WAY", "blue", "one_way",
-			"All four lanes move\nin your direction.")
-	_two_way_button = _add_card(cards, "TwoWayButton", "TWO-WAY", "orange", "two_way",
-			"The two left lanes\ncome toward you.")
+	_one_way_button = _add_card(cards, "OneWayButton", "یک‌طرفه", "blue", "one_way",
+			"هر چهار خط\nدر جهت تو حرکت می‌کنند.")
+	_two_way_button = _add_card(cards, "TwoWayButton", "دوطرفه", "orange", "two_way",
+			"دو خط چپ\nبه سمت تو می‌آیند.")
 	_one_way_button.pressed.connect(_select.bind(ONE_WAY))
 	_two_way_button.pressed.connect(_select.bind(TWO_WAY))
 
 	var row := HBoxContainer.new()
+	row.layout_direction = Control.LAYOUT_DIRECTION_RTL
 	row.add_theme_constant_override("separation", 30)
 	column.add_child(row)
-	var back := UiTheme.button("BackButton", "BACK", "dark", Vector2(210, 70), "home")
+	var back := UiTheme.button("BackButton", "بازگشت", "dark", Vector2(210, 70), "home")
 	back.pressed.connect(back_requested.emit)
 	row.add_child(back)
-	var settings := UiTheme.button("SettingsButton", "SETTINGS", "dark", Vector2(450, 70), "gear")
+	var settings := UiTheme.button("SettingsButton", "تنظیمات", "dark", Vector2(450, 70), "gear")
 	settings.pressed.connect(settings_requested.emit)
 	row.add_child(settings)
 
