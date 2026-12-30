@@ -18,7 +18,7 @@ extends Node3D
 ## Iranian traffic models: Pride 132, Peugeot 206, Peugeot 405, Samand (L90),
 ## Saipa Nasim, Zamyad pickup, Dena, Paykan, Nissan Blue and the police car.
 const MODEL_IDS: Array[String] = ["132", "206h", "405slx", "L90", "saipa nasim", "zamyad",
-		"dena", "paykan", "nissan", "police"]
+		"dena", "paykan", "nissan", "samand", "tiba", "police"]
 
 ## Size (half extents in metres) and mass (kg) of each model.
 ## Measured from the imported mesh bounds of each FBX (the Paykan and the
@@ -31,9 +31,11 @@ const MODEL_SPECS := {
 	"saipa nasim": {"half_width": 0.85, "half_length": 1.78, "mass": 950.0},
 	"zamyad": {"half_width": 0.96, "half_length": 2.32, "mass": 1650.0},
 	"dena": {"half_width": 0.92, "half_length": 2.20, "mass": 1300.0},
-	"paykan": {"half_width": 0.81, "half_length": 2.13, "mass": 1000.0},
-	"nissan": {"half_width": 0.85, "half_length": 2.32, "mass": 1400.0},
-	"police": {"half_width": 0.91, "half_length": 2.09, "mass": 1250.0},
+	"paykan": {"half_width": 0.83, "half_length": 2.18, "mass": 1000.0},
+	"nissan": {"half_width": 0.96, "half_length": 2.32, "mass": 1650.0},
+	"samand": {"half_width": 0.88, "half_length": 2.30, "mass": 1250.0},
+	"tiba": {"half_width": 0.83, "half_length": 1.98, "mass": 950.0},
+	"police": {"half_width": 0.88, "half_length": 2.30, "mass": 1250.0},
 }
 
 enum Driver { CALM, NORMAL, AGGRESSIVE }

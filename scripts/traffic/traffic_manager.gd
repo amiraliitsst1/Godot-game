@@ -2,7 +2,7 @@ class_name TrafficManager
 extends "res://scripts/traffic/traffic_manager_base.gd"
 ## Traffic spawning, pooling, collisions and settings. Lane-change and pothole helpers live in traffic_manager_base.gd.
 
-## Share of new traffic cars that are traffic police cars (white Samand).
+## Share of new traffic cars that are traffic police cars (پلیس راهور, white Samand).
 const POLICE_SHARE := 0.07
 const POLICE_MODEL := "police"
 
@@ -238,6 +238,8 @@ func _spawn_at(lane: int, z: float, min_cruise: float = 0.0, forced_model: Strin
 	var paint := _pick_color(z)
 	if model_id == "nissan":
 		paint = TrafficMaterials.NISSAN_BLUE
+	elif model_id == POLICE_MODEL:
+		paint = TrafficMaterials.WHITE_PAINT
 	car.setup(model_id, paint)
 	car.place(lane, lane_x, z, direction, start_speed)
 	car.lane_change_cooldown = _rng.randf_range(1.0, car.change_cooldown)
