@@ -1,0 +1,144 @@
+extends Node3D
+## Arcade driving physics tuned for a clean, Traffic Racer-like feel: quick and
+## precise steering, smooth lane changes, speed-dependent handling, high-speed
+## stability and gradual pedals. Normal lane changes never slide or wobble;
+## only a long, hard turn starts a light drift.
+## The car drives on a flat plane (XZ). Forward is -Z. Steering input > 0 turns right.
+
+@export_group("Engine")
+## Top speed in metres per second (about 288 km/h).
+@export var max_speed: float = 80.0
+## Top reverse speed in metres per second.
+@export var max_reverse_speed: float = 9.0
+## Wheel power divided by mass (W/kg). Sets acceleration at higher speeds.
+@export var power_to_mass: float = 300.0
+## Strongest acceleration the front tyres can deliver from low speed (m/s^2).
+@export var traction_acceleration: float = 8.5
+## Full brake deceleration on a dry road (m/s^2).
+@export var brake_deceleration: float = 16.5
+## Reverse acceleration in metres per second squared.
+@export var reverse_acceleration: float = 3.0
+## Rolling resistance (m/s^2).
+@export var rolling_resistance: float = 0.12
+## Air drag: deceleration = air_drag * speed^2.
+@export var air_drag: float = 0.00026
+## Engine braking with the accelerator released (m/s^2), plus a part that
+## grows with speed.
+@export var engine_braking: float = 0.4
+@export var engine_braking_per_speed: float = 0.007
+## How fast the pedals go down and come back up (full travel per second).
+@export var pedal_press_rate: float = 6.5
+@export var pedal_release_rate: float = 11.0
+## Half width of the asphalt in metres (16 m road -> 8.0).
+@export var road_half_width: float = 8.0
+## How firmly sideways speed is taken away near the road edge (m/s^2).
+## Lower values start the soft stop farther from the edge.
+@export var edge_deceleration: float = 90.0
+## How fast the car turns to run along the edge (radians per second).
+@export var edge_align_rate: float = 9.0
+
+@export_group("Handling")
+## Distance between front and rear axles in metres.
+@export var wheel_base: float = 2.65
+## Maximum steering angle at low speed in radians.
+@export var low_speed_steer: float = 0.55
+## Cornering asked for by full steering, at low and at high speed (m/s^2).
+## About 0.6 to 1.1 g, like a sporty road car.
+@export var cornering_low_speed: float = 11.0
+@export var cornering_high_speed: float = 7.0
+## How fast the steering input builds and returns (full lock per second).
+## Full lock takes about 0.13 s, full return about 0.11 s, like quick hands.
+@export var steer_rate: float = 7.5
+@export var steer_return_rate: float = 9.0
+## Time the body needs to start turning, at low and high speed (seconds).
+@export var yaw_response_low: float = 0.045
+@export var yaw_response_high: float = 0.055
+## Total tyre grip on a dry road (m/s^2). Braking and cornering share it.
+@export var tyre_grip: float = 165.0
+## How stiffly the tyres remove sideways slip (per second).
+@export var lateral_grip: float = 55.0
+## Largest slide angle in degrees, so a slide is always catchable.
+@export var max_slip_angle: float = 7.0
+## Sideways speed (m/s) reached while a steering button is held. It limits the
+## heading angle, so lane changes feel the same at any speed and never spin.
+@export var max_side_speed: float = 16.5
+## How quickly the car straightens along the road when steering is released.
+@export var straighten_rate: float = 26.0
+## Largest slide angle while drifting (long hard turn), in degrees.
+@export var drift_slip_angle: float = 14.0
+## Below this speed (m/s) hard turns do not start a drift.
+@export var drift_min_speed: float = 16.0
+## Largest slide angle in degrees after a long hard turn, so the rear steps
+## out a little and the slide stays easy to catch.
+@export var slide_slip_angle: float = 9.0
+## How much rear grip is given up during that light slide (0..1).
+@export_range(0.0, 1.0, 0.05) var slide_grip_loss: float = 0.25
+## Extra turning while the light slide settles.
+@export var slide_yaw_boost: float = 0.12
+## Share of a light drift that a long hard turn starts (0..1).
+@export_range(0.0, 1.0, 0.05) var hard_turn_drift: float = 0.25
+## How hard the rear slides outward while drifting and steering (m/s^2).
+@export var drift_slide_acceleration: float = 45.0
+## Share of the dry grip that is left on a wet road.
+@export_range(0.3, 1.0, 0.05) var wet_grip_factor: float = 0.65
+@export_group("Nodes")
+## Path to the CarVisuals node that animates the wheels.
+@export var visuals_path: NodePath
+
+## False while the start menu is open: the pedals and steering are ignored.
+var controls_enabled := true
+
+## Largest heading sine to the road at high speed without drift (about 9 degrees).
+const HIGH_SPEED_HEADING_SINE := 0.16
+## Largest heading sine at low speed, so low-speed steering stays agile.
+const LOW_SPEED_HEADING_SINE := 0.34
+## Speed (m/s) by which the heading limit reaches its high-speed value.
+const HEADING_SPEED_SPAN := 42.0
+## How firmly the heading is eased into its limit (per second).
+const HEADING_LIMIT_GAIN := 6.0
+## The physics always runs in fixed steps of this length, so the driving
+## feels the same at every frame rate.
+const PHYSICS_STEP := 1.0 / 120.0
+## Length of the smooth drop in pull while the gearbox changes up (seconds).
+const SHIFT_DIP_TIME := 0.12
+## Deepest part of that drop, as a share of the pull.
+const SHIFT_DIP := 0.12
+
+## Half size of the body of the chosen car, used for the road edge and every
+## collision.
+var half_width := CarCatalog.DENA_HALF_SIZE.x
+var half_length := CarCatalog.DENA_HALF_SIZE.y
+## How strongly potholes slow and tug the car (lower with stability upgrades).
+var bump_effect := 1.0
+
+var _visuals: CarVisuals
+
+var _velocity: Vector2 = Vector2.ZERO
+var _yaw: float = 0.0
+var _steer: float = 0.0
+## Smoothed steering input, -1..1.
+var _steer_input: float = 0.0
+var _yaw_rate: float = 0.0
+## 0 = gripping, 1 = drifting. Changes smoothly.
+var _drift: float = 0.0
+## Light tail step-out after a long hard turn, 0..1.
+var _slide: float = 0.0
+## Seconds the steering has been held, so a quick lane change stays clean
+## while a long hard turn eases into a light drift.
+var _steer_hold: float = 0.0
+## Pedal travel before the smoothing curve, -1..1.
+var _throttle_raw: float = 0.0
+var _brake_raw: float = 0.0
+var _throttle: float = 0.0
+var _brake: float = 0.0
+var _long_accel: float = 0.0
+var _lat_accel: float = 0.0
+var _engine: EngineAudio
+var _last_gear: int = 1
+var _shift_time: float = 0.0
+var _forward_speed: float = 0.0
+## Heading change from a crash that is still to be applied (radians).
+var _crash_turn: float = 0.0
+## Time not yet simulated by a fixed physics step (seconds).
+var _step_left: float = 0.0
+
