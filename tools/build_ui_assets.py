@@ -71,8 +71,9 @@ def shape(img, points, color=WHITE, dy=0):
 
 
 def caption(img, center_x, baseline, text):
-    font = ImageFont.truetype("assets/fonts/Poppins-Bold.ttf", 21 * S)
-    ImageDraw.Draw(img).text((center_x * S, baseline * S), text, font=font, fill=WHITE, anchor="ms")
+    font = ImageFont.truetype("assets/fonts/Vazirmatn-Bold.ttf", 24 * S, layout_engine=ImageFont.Layout.RAQM)
+    ImageDraw.Draw(img).text((center_x * S, baseline * S), text, font=font, fill=WHITE, anchor="ms",
+                             direction="rtl", language="fa")
 
 
 def controls():
@@ -97,7 +98,7 @@ def controls():
         for i in range(5):
             y = 44 + i * 25 + (2 if pressed else 0)
             d.rounded_rectangle(box((34, y, 98, y + 11)), 5 * S, fill=(235, 255, 244, 235))
-        caption(img, 66, 193 + (2 if pressed else 0), "GAS")
+        caption(img, 66, 193 + (2 if pressed else 0), "گاز")
         save(img, f"btn_accel{suffix}")
 
         # Brake: a wide red pedal.
@@ -108,7 +109,7 @@ def controls():
         for i in range(3):
             y = 46 + i * 29 + (2 if pressed else 0)
             d.rounded_rectangle(box((40, y, 130, y + 14)), 7 * S, fill=(255, 238, 238, 235))
-        caption(img, 85, 146 + (2 if pressed else 0), "BRAKE")
+        caption(img, 85, 146 + (2 if pressed else 0), "ترمز")
         save(img, f"btn_brake{suffix}")
 
 

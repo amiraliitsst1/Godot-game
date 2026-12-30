@@ -6,6 +6,9 @@ config_version=5
 [application]
 
 config/name="Lai Keshi 0.1"
+config/name_localized={
+"fa": "لایی‌کشی"
+}
 run/main_scene="res://scenes/main.tscn"
 config/quit_on_go_back=false
 config/features=PackedStringArray("4.7", "Mobile")

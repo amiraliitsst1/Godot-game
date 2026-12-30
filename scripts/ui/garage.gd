@@ -86,9 +86,6 @@ func _show_car() -> void:
 	print("[load] garage car %s: %.1f ms" % [id, _load_ms])
 	_name_label.text = String(car["name"])
 	_count_label.text = "%s از %s" % [Fa.num(_index + 1), Fa.num(CarCatalog.CARS.size())]
-	if OS.is_debug_build():
-		# Timings for testing on a phone; not shown in release builds.
-		_count_label.text += "   (load %.0f ms, game %.0f ms)" % [_load_ms, CarVisuals.last_load_ms]
 	var stats := CarCatalog.stats(id, CarCatalog.levels(id))
 	_speed_label.text = "حداکثر %s کیلومتر بر ساعت  -  صفر تا ۱۰۰ در %s ثانیه" % [
 			Fa.num(int(round(float(stats["top_kmh"])))), Fa.dec(float(stats["time_100"]), 1)]

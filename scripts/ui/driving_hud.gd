@@ -1,7 +1,7 @@
 class_name DrivingHud
 extends Control
 ## Persian right-to-left driving HUD: speedometer (speed, gear, rpm) at the
-## bottom centre, a trip card (traffic mode, distance, damage) in the top-right
+## bottom centre, a trip card (traffic mode, distance, damage) in the top-left
 ## corner and the score panel with the combo at the top centre.
 
 const GAUGE_SIZE := Vector2(200.0, 180.0)
@@ -58,8 +58,9 @@ func _draw() -> void:
 	if _player == null:
 		return
 	_draw_gauge(Vector2((size.x - GAUGE_SIZE.x) * 0.5, size.y - GAUGE_SIZE.y - 6.0 - _margins.w))
-	# Right-to-left: the trip card sits in the top-right corner.
-	_draw_card(Vector2(size.x - CARD_SIZE.x - 28.0 - _margins.z, 22.0 + _margins.y))
+	# The pause and settings buttons own the top-right corner, so the trip card
+	# sits in the top-left one.
+	_draw_card(Vector2(28.0 + _margins.x, 22.0 + _margins.y))
 	if _score != null:
 		_draw_score(Vector2((size.x - SCORE_SIZE.x) * 0.5, 16.0 + _margins.y))
 
@@ -105,7 +106,7 @@ func _draw_gauge(origin: Vector2) -> void:
 		var dir := Vector2(cos(angle), sin(angle))
 		draw_line(center + dir * 65.0, center + dir * 72.0, Color(1, 1, 1, 0.45), 2.0, true)
 
-	var gear := "۱"
+	var gear := Fa.num(1)
 	if _player.get_forward_speed() < -0.1:
 		gear = "ع"
 	elif _engine != null:
