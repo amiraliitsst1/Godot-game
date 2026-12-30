@@ -24,6 +24,8 @@ var _main_menu: MainMenu
 var _garage: Garage
 var _missions: MissionTracker
 var _missions_screen: MissionsScreen
+var _graphics: GraphicsDirector
+@onready var _camera: Camera3D = $ChaseCamera
 ## Car that was loaded into the scene.
 var _loaded_car := ""
 var _loaded_setup := ""
@@ -81,6 +83,12 @@ func _ready() -> void:
 	_apply_traffic_settings()
 	_settings.road_changed.connect(_apply_road_surface)
 	_apply_road_surface()
+	_graphics = GraphicsDirector.new()
+	_graphics.name = "Graphics"
+	_graphics.setup(_player, _camera, _road, $Sun, $WorldEnvironment.environment)
+	add_child(_graphics)
+	_settings.graphics_changed.connect(_apply_graphics)
+	_apply_graphics()
 	if _performance_overlay_enabled():
 		var overlay: CanvasLayer = PerformanceOverlayScript.new()
 		overlay.name = "PerformanceOverlay"
@@ -235,6 +243,10 @@ func _performance_overlay_enabled() -> bool:
 
 func _apply_traffic_settings() -> void:
 	_traffic.apply_settings(GameSettings.get_density(), GameSettings.get_speed(), GameSettings.SPEED_SPREAD)
+
+
+func _apply_graphics() -> void:
+	_graphics.apply(GraphicsSettings.get_quality())
 
 
 ## Wet asphalt looks darker and shinier.

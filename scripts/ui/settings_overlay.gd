@@ -7,6 +7,7 @@ extends CanvasLayer
 signal closed
 signal traffic_changed
 signal road_changed
+signal graphics_changed
 
 var _root: Control
 var _slider: HSlider
@@ -18,6 +19,7 @@ var _density_label: Label
 var _speed_label: Label
 var _camera_label: Label
 var _road_button: Button
+var _graphics_button: Button
 var _syncing := false
 
 
@@ -71,10 +73,15 @@ func _build() -> void:
 	var buttons := HBoxContainer.new()
 	buttons.add_theme_constant_override("separation", 20)
 	column.add_child(buttons)
-	_road_button = UiTheme.button("RoadSurfaceButton", "", "blue", Vector2(310, 76))
+	_road_button = UiTheme.button("RoadSurfaceButton", "", "blue", Vector2(205, 76))
 	_road_button.pressed.connect(_on_road_pressed)
 	buttons.add_child(_road_button)
-	var done := UiTheme.button("CloseButton", "DONE", "orange", Vector2(310, 76), "check")
+	_graphics_button = UiTheme.button("GraphicsButton", "", "blue", Vector2(235, 76))
+	_graphics_button.pressed.connect(_on_graphics_pressed)
+	buttons.add_child(_graphics_button)
+	for button in [_road_button, _graphics_button]:
+		button.add_theme_font_size_override("font_size", 21)
+	var done := UiTheme.button("CloseButton", "DONE", "orange", Vector2(180, 76), "check")
 	done.pressed.connect(close)
 	buttons.add_child(done)
 
@@ -123,6 +130,7 @@ func _update_labels() -> void:
 	_speed_label.text = "%d km/h" % int(round(_speed.value))
 	_camera_label.text = "%d%%" % int(round(_camera.value))
 	_road_button.text = "ROAD: WET" if GameSettings.is_wet_road() else "ROAD: DRY"
+	_graphics_button.text = "GFX: %s" % GraphicsSettings.NAMES[GraphicsSettings.get_quality()]
 
 
 func _on_volume_changed(value: float) -> void:
@@ -144,6 +152,12 @@ func _on_camera_changed(_value: float) -> void:
 	if _syncing:
 		return
 	GameSettings.set_camera_sensitivity(_camera.value / 100.0)
+
+
+func _on_graphics_pressed() -> void:
+	GraphicsSettings.set_quality((GraphicsSettings.get_quality() + 1) % GraphicsSettings.NAMES.size())
+	_update_labels()
+	graphics_changed.emit()
 
 
 func _on_road_pressed() -> void:
