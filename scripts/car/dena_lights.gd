@@ -42,6 +42,7 @@ const REAR_HULL: Array[Vector2] = [
 static var _mesh_cache: Dictionary = {}  # node name -> [ArrayMesh, keys]
 static var _trim_cache: Dictionary = {}  # mesh name -> [ArrayMesh, surfaces]
 static var _hit_cache: Dictionary = {}  # (u, v, front) -> [point, normal]
+static var _lens_cache: Dictionary = {}  # front -> triangles
 
 var _mats: Dictionary = {}
 var _front_tris: Array = []
@@ -244,6 +245,9 @@ func _lens_triangles(mi: MeshInstance3D, inv: Transform3D, front: bool) -> Array
 	var mesh := mi.mesh as ArrayMesh
 	if mesh == null:
 		return tris
+	# Reading a mesh back stalls a phone GPU, so it is done only once.
+	if _lens_cache.has(front):
+		return _lens_cache[front]
 	var xf := inv * mi.global_transform
 	for s in mesh.get_surface_count():
 		var arr := mesh.surface_get_arrays(s)
@@ -266,6 +270,7 @@ func _lens_triangles(mi: MeshInstance3D, inv: Transform3D, front: bool) -> Array
 				if mid.y < 0.5 or mid.y > 0.9 or mid.z < 1.5:
 					continue
 			tris.append([p0, p1, p2])
+	_lens_cache[front] = tris
 	return tris
 
 

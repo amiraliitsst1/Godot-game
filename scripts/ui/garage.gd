@@ -3,6 +3,9 @@ extends CanvasLayer
 ## 3D garage with its own small world: the car turns on a platform, drag to
 ## rotate it, step through the cars and SELECT one. The world is built when
 ## the garage opens and freed when it closes.
+## Only the car on the platform exists: the previous one is freed on every
+## switch, and the world avoids the costly passes (MSAA, real-time shadows)
+## because weak phone GPUs can hang on them.
 
 signal back_requested
 
@@ -13,16 +16,13 @@ const PLATFORM_HEIGHT := 0.14
 var _root: Control
 var _turntable: Node3D
 var _model: Node3D
-## Cars already built while the garage is open, by car id.
-var _models: Dictionary = {}
+var _shadow: MeshInstance3D
 var _name_label: Label
 var _count_label: Label
 var _speed_label: Label
 var _select_button: Button
 var _bars: Array[ProgressBar] = []
 var _swatches: Array[Button] = []
-## Cars still to build in the background, one per frame.
-var _warm: Array[String] = []
 var _load_ms := 0.0
 var _index := 0
 var _idle := 0.0
@@ -40,13 +40,6 @@ func open() -> void:
 	# The road behind is hidden, so do not render it.
 	get_viewport().disable_3d = true
 	_show_car()
-	# The other models are prepared while the player looks at the first one.
-	# The Dena is left out: its lamps are built on the platform.
-	_warm.clear()
-	for car in CarCatalog.CARS:
-		var id := String(car["id"])
-		if id != CarCatalog.DEFAULT_ID and not _models.has(id):
-			_warm.append(id)
 	set_process(true)
 
 
@@ -55,17 +48,11 @@ func close() -> void:
 	if _root == null:
 		return
 	get_viewport().disable_3d = false
-	# The car on the platform is freed with the screen; the others are not in it.
-	for model: Node3D in _models.values():
-		if model.get_parent() == null:
-			model.queue_free()
-	_models.clear()
 	_root.queue_free()
 	_root = null
 	_model = null
 	_bars.clear()
 	_swatches.clear()
-	_warm.clear()
 
 
 func is_open() -> bool:
@@ -74,23 +61,18 @@ func is_open() -> bool:
 
 func _process(delta: float) -> void:
 	_idle += delta
-	if _idle > 0.5 and not _warm.is_empty():
-		var id: String = _warm.pop_back()
-		if not _models.has(id):
-			var model := CarCatalog.build_model(id)
-			if model != null:
-				_models[id] = model
 	if _idle > 2.5:
 		_turntable.rotate_y(AUTO_SPIN * delta)
 
 
 func _show_car() -> void:
 	var car: Dictionary = CarCatalog.CARS[_index]
-	if _model != null:
-		_turntable.remove_child(_model)
 	var id := String(car["id"])
 	var started := Time.get_ticks_usec()
-	_model = _get_model(id)
+	_free_model()
+	_model = _create_model(id)
+	var half := CarCatalog.half_size(id)
+	_shadow.scale = Vector3(half.x * 2.7, 1.0, half.y * 2.4)
 	_load_ms = (Time.get_ticks_usec() - started) / 1000.0
 	print("[load] garage car %s: %.1f ms" % [id, _load_ms])
 	_name_label.text = String(car["name"])
@@ -108,18 +90,23 @@ func _show_car() -> void:
 	_refresh_swatches()
 
 
-## Puts the car on the platform. A car is built only once, so going back and
-## forth stays smooth on a phone.
-func _get_model(id: String) -> Node3D:
-	if _models.has(id):
-		var cached: Node3D = _models[id]
-		_turntable.add_child(cached)
-		return cached
+func _free_model() -> void:
+	if _model == null:
+		return
+	# Out of the tree at once, so the next car never shares the platform.
+	_turntable.remove_child(_model)
+	_model.queue_free()
+	_model = null
+
+
+## Puts a new copy of the car on the platform. Its meshes and textures are
+## cached resources, so only the nodes are built again.
+func _create_model(id: String) -> Node3D:
 	var model := CarCatalog.build_model(id)
 	if model == null:
+		push_warning("Garage: could not load the car %s" % id)
 		return null
 	_turntable.add_child(model)
-	_models[id] = model
 	if id == CarCatalog.DEFAULT_ID:
 		# The same detailed lamps the Dena Plus has on the road.
 		DenaLights.install(_turntable, model).set_lights(true)
@@ -185,7 +172,12 @@ func _build() -> void:
 	container.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	var view := SubViewport.new()
 	view.own_world_3d = true
-	view.msaa_3d = Viewport.MSAA_2X
+	view.msaa_3d = Viewport.MSAA_DISABLED
+	view.positional_shadow_atlas_size = 0
+	# Edge smoothing that is much lighter on a phone GPU than MSAA. The
+	# OpenGL fallback has no FXAA and would only print a warning.
+	if RenderingServer.get_rendering_device() != null:
+		view.screen_space_aa = Viewport.SCREEN_SPACE_AA_FXAA
 	container.add_child(view)
 	_build_world(view)
 
@@ -206,6 +198,8 @@ func _build_world(view: SubViewport) -> void:
 	sky_material.ground_bottom_color = Color(0.08, 0.08, 0.09)
 	var sky := Sky.new()
 	sky.sky_material = sky_material
+	# Only used for reflections on the paint; a small map is enough.
+	sky.radiance_size = Sky.RADIANCE_SIZE_64
 	var environment := Environment.new()
 	environment.background_mode = Environment.BG_COLOR
 	environment.background_color = Color(0.03, 0.04, 0.06)
@@ -262,15 +256,44 @@ func _build_world(view: SubViewport) -> void:
 	_turntable.position.y = PLATFORM_HEIGHT
 	_turntable.rotation.y = 0.65
 	view.add_child(_turntable)
+	_shadow = _contact_shadow()
+	_turntable.add_child(_shadow)
 
 	var sun := DirectionalLight3D.new()
 	sun.light_energy = 0.9
-	sun.shadow_enabled = true
+	sun.shadow_enabled = false
 	sun.rotation_degrees = Vector3(-55.0, 30.0, 0.0)
 	view.add_child(sun)
 	_lamp(view, Vector3(-3.8, 2.8, 2.0), Color(0.55, 0.78, 1.0), 2.2)
 	_lamp(view, Vector3(3.8, 2.6, -1.5), Color(1.0, 0.75, 0.45), 2.0)
 	_lamp(view, Vector3(0.0, 3.6, 0.5), Color(1.0, 0.98, 0.95), 1.4)
+
+
+## A soft dark patch under the car, instead of a real-time shadow.
+func _contact_shadow() -> MeshInstance3D:
+	var gradient := Gradient.new()
+	gradient.offsets = PackedFloat32Array([0.0, 0.55, 1.0])
+	gradient.colors = PackedColorArray([
+			Color(0, 0, 0, 0.7), Color(0, 0, 0, 0.5), Color(0, 0, 0, 0.0)])
+	var texture := GradientTexture2D.new()
+	texture.gradient = gradient
+	texture.width = 64
+	texture.height = 64
+	texture.fill = GradientTexture2D.FILL_RADIAL
+	texture.fill_from = Vector2(0.5, 0.5)
+	texture.fill_to = Vector2(1.0, 0.5)
+	var material := StandardMaterial3D.new()
+	material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	material.albedo_texture = texture
+	var plane := PlaneMesh.new()
+	plane.size = Vector2.ONE
+	plane.material = material
+	var node := MeshInstance3D.new()
+	node.name = "ContactShadow"
+	node.mesh = plane
+	node.position.y = 0.006
+	return node
 
 
 func _build_ui() -> void:
