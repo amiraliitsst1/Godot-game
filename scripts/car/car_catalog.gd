@@ -11,29 +11,30 @@ const STARTER_ID := "pride"
 
 ## "traffic_id" is the model name TrafficMaterials knows; empty for the Dena.
 ## The performance values multiply the PlayerCar settings, so the Dena Plus
-## (all 1.0) keeps its tuning. "pitch" and "volume_db" shape the engine sound.
+## (all 1.0) keeps its tuning. "weight" makes heavier cars steer and answer
+## a little slower. "pitch" and "volume_db" shape the engine sound.
 ## These are game values, not factory data.
 const CARS: Array[Dictionary] = [
 	{"id": "dena", "price": 12000, "name": "DENA PLUS", "path": "res://assets/models/car/dena-shop.FBX", "traffic_id": "",
-		"speed": 1.0, "power": 1.0, "traction": 1.0, "brake": 1.0, "handling": 1.0,
+		"speed": 1.0, "power": 1.0, "traction": 1.0, "brake": 1.0, "handling": 1.0, "weight": 1.0,
 		"pitch": 1.0, "volume_db": 0.0},
 	{"id": "405", "price": 9000, "name": "PEUGEOT 405 SLX", "path": "res://assets/models/traffic/405slx.FBX", "traffic_id": "405slx",
-		"speed": 0.92, "power": 0.83, "traction": 0.9, "brake": 0.91, "handling": 0.93,
+		"speed": 0.92, "power": 0.83, "traction": 0.9, "brake": 0.91, "handling": 0.93, "weight": 1.08,
 		"pitch": 0.9, "volume_db": 0.0},
 	{"id": "pride", "price": 0, "name": "PRIDE 132", "path": "res://assets/models/traffic/132.FBX", "traffic_id": "132",
-		"speed": 0.775, "power": 0.65, "traction": 0.78, "brake": 0.78, "handling": 0.9,
+		"speed": 0.775, "power": 0.65, "traction": 0.78, "brake": 0.78, "handling": 0.9, "weight": 0.86,
 		"pitch": 1.18, "volume_db": -1.5},
 	{"id": "206", "price": 7000, "name": "PEUGEOT 206", "path": "res://assets/models/traffic/206h.FBX", "traffic_id": "206h",
-		"speed": 0.9, "power": 0.82, "traction": 0.91, "brake": 0.96, "handling": 1.05,
+		"speed": 0.9, "power": 0.82, "traction": 0.91, "brake": 0.96, "handling": 1.05, "weight": 0.92,
 		"pitch": 1.1, "volume_db": -1.0},
 	{"id": "l90", "price": 5000, "name": "TONDAR 90 (L90)", "path": "res://assets/models/traffic/L90.FBX", "traffic_id": "L90",
-		"speed": 0.86, "power": 0.75, "traction": 0.84, "brake": 0.91, "handling": 0.88,
+		"speed": 0.86, "power": 0.75, "traction": 0.84, "brake": 0.91, "handling": 0.88, "weight": 1.02,
 		"pitch": 0.95, "volume_db": -1.0},
 	{"id": "nasim", "price": 2500, "name": "SAIPA NASIM", "path": "res://assets/models/traffic/saipa nasim.FBX", "traffic_id": "saipa nasim",
-		"speed": 0.735, "power": 0.58, "traction": 0.74, "brake": 0.74, "handling": 0.84,
+		"speed": 0.735, "power": 0.58, "traction": 0.74, "brake": 0.74, "handling": 0.84, "weight": 0.84,
 		"pitch": 1.25, "volume_db": -2.0},
 	{"id": "zamyad", "price": 1500, "name": "ZAMYAD PICKUP", "path": "res://assets/models/traffic/zamyad.FBX", "traffic_id": "zamyad",
-		"speed": 0.625, "power": 0.45, "traction": 0.6, "brake": 0.65, "handling": 0.7,
+		"speed": 0.625, "power": 0.45, "traction": 0.6, "brake": 0.65, "handling": 0.7, "weight": 1.35,
 		"pitch": 0.74, "volume_db": 1.0},
 ]
 

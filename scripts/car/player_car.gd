@@ -1,9 +1,9 @@
 class_name PlayerCar
 extends Node3D
-## Arcade driving physics of the Dena Plus, tuned for smooth, sporty driving:
-## strong power-limited engine, realistic steering speed, high but limited tyre grip,
-## self-straightening, a short slide when steering flips quickly and a light
-## controlled drift on hard turns or while braking and steering.
+## Arcade driving physics tuned for a clean, Traffic Racer-like feel: quick and
+## precise steering, smooth lane changes, speed-dependent handling, high-speed
+## stability and gradual pedals. Normal lane changes never slide or wobble;
+## only a long, hard turn starts a light drift.
 ## The car drives on a flat plane (XZ). Forward is -Z. Steering input > 0 turns right.
 
 @export_group("Engine")
@@ -14,9 +14,9 @@ extends Node3D
 ## Wheel power divided by mass (W/kg). Sets acceleration at higher speeds.
 @export var power_to_mass: float = 300.0
 ## Strongest acceleration the front tyres can deliver from low speed (m/s^2).
-@export var traction_acceleration: float = 12.5
+@export var traction_acceleration: float = 8.5
 ## Full brake deceleration on a dry road (m/s^2).
-@export var brake_deceleration: float = 23.0
+@export var brake_deceleration: float = 16.5
 ## Reverse acceleration in metres per second squared.
 @export var reverse_acceleration: float = 3.0
 ## Rolling resistance (m/s^2).
@@ -28,8 +28,8 @@ extends Node3D
 @export var engine_braking: float = 0.4
 @export var engine_braking_per_speed: float = 0.007
 ## How fast the pedals go down and come back up (full travel per second).
-@export var pedal_press_rate: float = 9.0
-@export var pedal_release_rate: float = 14.0
+@export var pedal_press_rate: float = 6.5
+@export var pedal_release_rate: float = 11.0
 ## Half width of the asphalt in metres (16 m road -> 8.0).
 @export var road_half_width: float = 8.0
 ## How firmly sideways speed is taken away near the road edge (m/s^2).
@@ -44,42 +44,42 @@ extends Node3D
 ## Maximum steering angle at low speed in radians.
 @export var low_speed_steer: float = 0.55
 ## Cornering asked for by full steering, at low and at high speed (m/s^2).
-## About 0.6 to 1.0 g, like a normal road car making a quick lane change.
-@export var cornering_low_speed: float = 10.0
-@export var cornering_high_speed: float = 6.0
+## About 0.6 to 1.1 g, like a sporty road car.
+@export var cornering_low_speed: float = 11.0
+@export var cornering_high_speed: float = 7.0
 ## How fast the steering input builds and returns (full lock per second).
-## Full lock takes about 0.2 s, full return about 0.15 s, like real hands.
-@export var steer_rate: float = 5.0
-@export var steer_return_rate: float = 6.5
+## Full lock takes about 0.13 s, full return about 0.11 s, like quick hands.
+@export var steer_rate: float = 7.5
+@export var steer_return_rate: float = 9.0
 ## Time the body needs to start turning, at low and high speed (seconds).
-@export var yaw_response_low: float = 0.075
-@export var yaw_response_high: float = 0.10
+@export var yaw_response_low: float = 0.045
+@export var yaw_response_high: float = 0.055
 ## Total tyre grip on a dry road (m/s^2). Braking and cornering share it.
 @export var tyre_grip: float = 165.0
 ## How stiffly the tyres remove sideways slip (per second).
-@export var lateral_grip: float = 45.0
+@export var lateral_grip: float = 55.0
 ## Largest slide angle in degrees, so a slide is always catchable.
-@export var max_slip_angle: float = 8.5
+@export var max_slip_angle: float = 7.0
 ## Sideways speed (m/s) reached while a steering button is held. It limits the
 ## heading angle, so lane changes feel the same at any speed and never spin.
 @export var max_side_speed: float = 16.5
 ## How quickly the car straightens along the road when steering is released.
-@export var straighten_rate: float = 30.0
-## Largest slide angle while drifting (brake and steer together), in degrees.
-@export var drift_slip_angle: float = 18.0
-## Below this speed (m/s) hard turns and braking do not start a drift.
-@export var drift_min_speed: float = 14.0
-## Largest slide angle in degrees after a quick steering move (no brake), so
-## the rear steps out a little and the slide stays easy to catch.
-@export var slide_slip_angle: float = 12.5
-## How much rear grip is given up during that short slide (0..1).
-@export_range(0.0, 1.0, 0.05) var slide_grip_loss: float = 0.45
-## Extra turning while the short slide settles.
-@export var slide_yaw_boost: float = 0.22
-## Share of a light drift that a hard turn starts without the brake (0..1).
-@export_range(0.0, 1.0, 0.05) var hard_turn_drift: float = 0.45
+@export var straighten_rate: float = 26.0
+## Largest slide angle while drifting (long hard turn), in degrees.
+@export var drift_slip_angle: float = 14.0
+## Below this speed (m/s) hard turns do not start a drift.
+@export var drift_min_speed: float = 16.0
+## Largest slide angle in degrees after a long hard turn, so the rear steps
+## out a little and the slide stays easy to catch.
+@export var slide_slip_angle: float = 9.0
+## How much rear grip is given up during that light slide (0..1).
+@export_range(0.0, 1.0, 0.05) var slide_grip_loss: float = 0.25
+## Extra turning while the light slide settles.
+@export var slide_yaw_boost: float = 0.12
+## Share of a light drift that a long hard turn starts (0..1).
+@export_range(0.0, 1.0, 0.05) var hard_turn_drift: float = 0.25
 ## How hard the rear slides outward while drifting and steering (m/s^2).
-@export var drift_slide_acceleration: float = 75.0
+@export var drift_slide_acceleration: float = 45.0
 ## Share of the dry grip that is left on a wet road.
 @export_range(0.3, 1.0, 0.05) var wet_grip_factor: float = 0.65
 @export_group("Nodes")
@@ -89,10 +89,17 @@ extends Node3D
 ## False while the start menu is open: the pedals and steering are ignored.
 var controls_enabled := true
 
-## Largest heading angle to the road without drift (about 13 degrees).
-const MAX_HEADING_SINE := 0.22
+## Largest heading sine to the road at high speed without drift (about 9 degrees).
+const HIGH_SPEED_HEADING_SINE := 0.16
+## Largest heading sine at low speed, so low-speed steering stays agile.
+const LOW_SPEED_HEADING_SINE := 0.34
+## Speed (m/s) by which the heading limit reaches its high-speed value.
+const HEADING_SPEED_SPAN := 42.0
 ## How firmly the heading is eased into its limit (per second).
-const HEADING_LIMIT_GAIN := 22.0
+const HEADING_LIMIT_GAIN := 6.0
+## The physics always runs in fixed steps of this length, so the driving
+## feels the same at every frame rate.
+const PHYSICS_STEP := 1.0 / 120.0
 
 ## Half size of the body of the chosen car, used for the road edge and every
 ## collision.
@@ -111,11 +118,9 @@ var _steer_input: float = 0.0
 var _yaw_rate: float = 0.0
 ## 0 = gripping, 1 = drifting. Changes smoothly.
 var _drift: float = 0.0
-## Short slide after a quick steering move or a left-right flip, 0..1.
+## Light tail step-out after a long hard turn, 0..1.
 var _slide: float = 0.0
-## Last raw steering input, to spot quick changes and flips.
-var _prev_steer: float = 0.0
-## Seconds the steering has been held, so a quick lane flick stays crisp
+## Seconds the steering has been held, so a quick lane change stays clean
 ## while a long hard turn eases into a light drift.
 var _steer_hold: float = 0.0
 var _throttle: float = 0.0
@@ -128,6 +133,8 @@ var _shift_time: float = 0.0
 var _forward_speed: float = 0.0
 ## Heading change from a crash that is still to be applied (radians).
 var _crash_turn: float = 0.0
+## Time not yet simulated by a fixed physics step (seconds).
+var _step_left: float = 0.0
 
 
 func _ready() -> void:
@@ -161,16 +168,18 @@ func apply_car(id: String, upgrades: Dictionary) -> void:
 	traction_acceleration *= float(car["traction"]) * (1.0 + 0.06 * accel)
 	brake_deceleration *= float(car["brake"]) * (1.0 + 0.08 * brakes)
 	var handling := float(car["handling"]) * (1.0 + 0.04 * steering)
+	var weight := float(car.get("weight", 1.0))
 	max_side_speed *= handling
 	cornering_low_speed *= handling
 	cornering_high_speed *= handling
 	tyre_grip *= handling
-	lateral_grip *= handling * (1.0 + 0.06 * stability)
-	steer_rate *= handling
-	steer_return_rate *= handling
-	straighten_rate *= handling
-	yaw_response_low /= handling
-	yaw_response_high /= handling
+	# A heavier car answers the steering a little slower and grips slightly less.
+	lateral_grip *= handling * (1.0 + 0.06 * stability) / weight
+	steer_rate *= handling / weight
+	steer_return_rate *= handling / weight
+	straighten_rate *= handling / weight
+	yaw_response_low = yaw_response_low * weight / handling
+	yaw_response_high = yaw_response_high * weight / handling
 	# Stability: smaller slides and drifts, more grip on a wet road and less
 	# speed lost in potholes.
 	max_slip_angle *= 1.0 - 0.10 * stability
@@ -188,6 +197,14 @@ func apply_car(id: String, upgrades: Dictionary) -> void:
 
 
 func _physics_process(delta: float) -> void:
+	# Run the physics in fixed steps, whatever the frame rate is.
+	_step_left = minf(_step_left + delta, 0.1)
+	while _step_left >= PHYSICS_STEP:
+		_step_left -= PHYSICS_STEP
+		_simulate(PHYSICS_STEP)
+
+
+func _simulate(delta: float) -> void:
 	var throttle := 0.0
 	var brake := 0.0
 	var steer_input := 0.0
@@ -201,29 +218,25 @@ func _physics_process(delta: float) -> void:
 	var grip := tyre_grip * _surface_factor()
 
 	if absf(steer_input) > 0.5:
-		_steer_hold = minf(_steer_hold + delta, 2.0)
+		_steer_hold = minf(_steer_hold + delta, 3.0)
 	else:
 		_steer_hold = 0.0
-	var brake_drift := _brake > 0.5 and absf(steer_input) > 0.4 and _forward_speed > drift_min_speed
-	var hard_turn := absf(steer_input) > 0.6 and _forward_speed > drift_min_speed * 1.35 and _steer_hold > 0.75
+	# Only a long, hard turn at high speed starts a light drift. Braking and
+	# steering together stays stable, like a normal road car.
+	var speed_share := clampf((_forward_speed - drift_min_speed) / 18.0, 0.0, 1.0)
+	var hard_turn := absf(steer_input) > 0.6 and _forward_speed > drift_min_speed * 1.35 and _steer_hold > 1.25
 	var drift_target := 0.0
-	if brake_drift:
-		drift_target = 1.0
-	elif hard_turn:
-		drift_target = hard_turn_drift * clampf((_steer_hold - 0.75) / 0.6, 0.0, 1.0)
-	var drift_rate := 7.0 if drift_target > _drift else 3.0
+	if hard_turn:
+		drift_target = hard_turn_drift * clampf((_steer_hold - 1.25) / 0.8, 0.0, 1.0)
+	var drift_rate := 5.0 if drift_target > _drift else 3.0
 	_drift = move_toward(_drift, drift_target, drift_rate * delta)
 
-	# A quick steering move, especially a left-right flip, lets the rear step
-	# out briefly. The slide fades fast, so it never turns into a spin.
-	var prev_steer := _prev_steer
-	_prev_steer = steer_input
-	var steer_change := steer_input - prev_steer
-	var speed_share := clampf((_forward_speed - drift_min_speed) / 18.0, 0.0, 1.0)
-	if absf(steer_change) > 0.05 and speed_share > 0.0:
-		var flip_boost := 1.35 if steer_input * prev_steer < 0.0 else 1.0
-		_slide = minf(_slide + absf(steer_change) * speed_share * 0.55 * flip_boost, 1.0)
-	_slide = move_toward(_slide, 0.0, 2.2 * delta)
+	# A light tail step-out only after a long hard turn. It is smoothed over
+	# time, so the car never reacts to single frames or finger jitter.
+	var slide_target := 0.0
+	if hard_turn:
+		slide_target = 0.5 * clampf((_steer_hold - 1.25) / 0.8, 0.0, 1.0) * speed_share
+	_slide = move_toward(_slide, slide_target, 1.5 * delta)
 
 	_update_steering(steer_input, delta)
 	_update_yaw(grip, delta)
@@ -299,7 +312,6 @@ func set_controls_enabled(enabled: bool) -> void:
 	if not enabled:
 		_steer = 0.0
 		_steer_input = 0.0
-		_prev_steer = 0.0
 		_yaw_rate = 0.0
 		_drift = 0.0
 		_slide = 0.0
@@ -427,29 +439,35 @@ func _update_steering(steer_input: float, delta: float) -> void:
 func _update_yaw(grip: float, delta: float) -> void:
 	var speed := absf(_forward_speed)
 	var target := -_forward_speed * tan(_steer) / wheel_base
+	var response := lerpf(yaw_response_low, yaw_response_high, clampf(speed / 60.0, 0.0, 1.0))
+	response /= _surface_factor()
 	if speed > 1.0:
 		var limit := grip * 0.97 / speed
 		# The short slide and the drift add some turning, so the rear steps out.
 		target *= 1.0 + slide_yaw_boost * _slide + 0.2 * _drift
 		target = clampf(target, -limit, limit)
 		var side_speed := max_side_speed * lerpf(1.0, _surface_factor(), 0.5) * (1.0 + 0.7 * _drift + 0.35 * _slide)
-		var heading_sine := MAX_HEADING_SINE + 0.30 * _drift + 0.08 * _slide
-		var heading_limit := asin(minf(side_speed / speed, minf(heading_sine, 0.66)))
+		var base_heading := lerpf(LOW_SPEED_HEADING_SINE, HIGH_SPEED_HEADING_SINE, clampf(speed / HEADING_SPEED_SPAN, 0.0, 1.0))
+		var heading_sine := minf(base_heading + 0.22 * _drift + 0.05 * _slide, 0.66)
+		var heading_limit := asin(minf(side_speed / speed, heading_sine))
 		var heading := wrapf(_yaw, -PI, PI)
 		if absf(_steer_input) < 0.05 and _forward_speed > 3.0 and absf(heading) < PI * 0.5:
-			# Self-aligning: the car eases back to the road with no more
-			# cornering than the tyres can make, so it never snaps back.
-			var align_limit := minf(limit, cornering_high_speed * 2.2 / speed)
-			target = clampf(-heading * straighten_rate, -align_limit, align_limit)
+			# Self-aligning: critically damped return to the road. The heading
+			# comes back without overshoot or shaking, and the tyres limit how
+			# hard the car turns back so it never snaps.
+			var align_limit := minf(limit, cornering_high_speed * 2.0 / speed)
+			var align_damp := maxf(2.0 * sqrt(response * straighten_rate) - 1.0, 0.0)
+			target = clampf(-heading * straighten_rate - _yaw_rate * align_damp, -align_limit, align_limit)
 		elif absf(heading) < PI * 0.5:
-			# Ease into the heading limit instead of hitting it. A drift eases less,
-			# so the body keeps rotating a little and the tail holds its slide.
-			var ease_gain := lerpf(HEADING_LIMIT_GAIN, 5.0, _drift)
-			target = clampf(target, minf((-heading_limit - heading) * ease_gain, 0.0),
-					maxf((heading_limit - heading) * ease_gain, 0.0))
+			# Ease into the heading limit, and come back gently when the speed
+			# rises above it. The limit is lower at high speed for stability
+			# and higher at low speed, so steering stays lively at any speed.
+			var ease_gain := lerpf(HEADING_LIMIT_GAIN, 3.0, _drift)
+			if target * heading > 0.0:
+				var room := (heading_limit - absf(heading)) * ease_gain
+				if absf(target) > room:
+					target = signf(target) * room
 			target = clampf(target, -limit, limit)
-	var response := lerpf(yaw_response_low, yaw_response_high, clampf(speed / 60.0, 0.0, 1.0))
-	response /= _surface_factor()
 	_yaw_rate = lerpf(_yaw_rate, target, 1.0 - exp(-delta / response))
 	if speed < 0.2:
 		_yaw_rate = 0.0
@@ -472,7 +490,7 @@ func _apply_engine(v_forward: float, delta: float) -> float:
 		# Wet asphalt limits the pull at low speed, not the engine power.
 		var pull := minf(traction_acceleration * lerpf(1.0, surface, 0.7), power_to_mass / maxf(speed, 1.0))
 		if _shift_time > 0.0:
-			pull *= 0.7
+			pull *= 0.85
 		v_forward += pull * _throttle * delta
 	elif _throttle > 0.0:
 		v_forward = minf(v_forward + brake_deceleration * surface * _throttle * delta, 0.0)
