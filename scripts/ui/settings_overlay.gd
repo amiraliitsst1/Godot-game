@@ -1,6 +1,6 @@
 class_name SettingsOverlay
 extends CanvasLayer
-## Settings panel: engine volume, traffic density, traffic speed and camera
+## Settings panel: volumes, traffic density, traffic speed and camera
 ## sensitivity. Changes apply at once and are saved between runs.
 ## Works while paused.
 
@@ -8,6 +8,7 @@ signal closed
 signal traffic_changed
 signal road_changed
 signal graphics_changed
+signal audio_changed
 
 var _root: Control
 var _slider: HSlider
@@ -15,6 +16,10 @@ var _density: HSlider
 var _speed: HSlider
 var _camera: HSlider
 var _value_label: Label
+var _music: HSlider
+var _effects: HSlider
+var _music_label: Label
+var _effects_label: Label
 var _density_label: Label
 var _speed_label: Label
 var _camera_label: Label
@@ -56,15 +61,29 @@ func _build() -> void:
 	var column := UiTheme.modal(_root)
 	column.add_child(UiTheme.label("تنظیمات", 40))
 
-	_slider = _make_slider("EngineVolumeSlider", 0.0, 100.0, 5.0)
-	_value_label = _add_row(column, "صدای موتور و اگزوز", _slider)
-	_density = _make_slider("TrafficDensitySlider", 0.0, 100.0, 5.0)
-	_density_label = _add_row(column, "تراکم ترافیک", _density)
-	_speed = _make_slider("TrafficSpeedSlider", 50.0, 140.0, 2.5)
-	_speed_label = _add_row(column, "میانگین سرعت ترافیک", _speed)
-	_camera = _make_slider("CameraSensitivitySlider", 30.0, 250.0, 5.0)
-	_camera_label = _add_row(column, "حساسیت دوربین", _camera)
+	# Two columns, so every setting fits on a phone screen.
+	var grid := GridContainer.new()
+	grid.columns = 2
+	grid.layout_direction = Control.LAYOUT_DIRECTION_RTL
+	grid.add_theme_constant_override("h_separation", 40)
+	grid.add_theme_constant_override("v_separation", 12)
+	column.add_child(grid)
 
+	_slider = _make_slider("EngineVolumeSlider", 0.0, 100.0, 5.0)
+	_value_label = _add_row(grid, "صدای موتور و اگزوز", _slider)
+	_density = _make_slider("TrafficDensitySlider", 0.0, 100.0, 5.0)
+	_density_label = _add_row(grid, "تراکم ترافیک", _density)
+	_speed = _make_slider("TrafficSpeedSlider", 50.0, 140.0, 2.5)
+	_speed_label = _add_row(grid, "میانگین سرعت ترافیک", _speed)
+	_camera = _make_slider("CameraSensitivitySlider", 30.0, 250.0, 5.0)
+	_camera_label = _add_row(grid, "حساسیت دوربین", _camera)
+	_music = _make_slider("MusicVolumeSlider", 0.0, 100.0, 5.0)
+	_music_label = _add_row(grid, "صدای موسیقی", _music)
+	_effects = _make_slider("EffectsVolumeSlider", 0.0, 100.0, 5.0)
+	_effects_label = _add_row(grid, "بوق، عبور و لاستیک", _effects)
+
+	_music.value_changed.connect(_on_audio_changed)
+	_effects.value_changed.connect(_on_audio_changed)
 	_slider.value_changed.connect(_on_volume_changed)
 	_density.value_changed.connect(_on_traffic_changed)
 	_speed.value_changed.connect(_on_traffic_changed)
@@ -72,6 +91,7 @@ func _build() -> void:
 
 	var buttons := HBoxContainer.new()
 	buttons.add_theme_constant_override("separation", 20)
+	buttons.alignment = BoxContainer.ALIGNMENT_CENTER
 	column.add_child(buttons)
 	_road_button = UiTheme.button("RoadSurfaceButton", "", "blue", Vector2(205, 76))
 	_road_button.pressed.connect(_on_road_pressed)
@@ -92,13 +112,13 @@ func _make_slider(node_name: String, low: float, high: float, step: float) -> HS
 	slider.min_value = low
 	slider.max_value = high
 	slider.step = step
-	slider.custom_minimum_size = Vector2(640, 56)
+	slider.custom_minimum_size = Vector2(440, 56)
 	UiTheme.style_slider(slider)
 	return slider
 
 
 ## Adds a title line with the value on the right, then the slider.
-func _add_row(column: VBoxContainer, title: String, slider: HSlider) -> Label:
+func _add_row(column: Container, title: String, slider: HSlider) -> Label:
 	var header := HBoxContainer.new()
 	header.layout_direction = Control.LAYOUT_DIRECTION_RTL
 	var name_label := UiTheme.label(title, 21, UiTheme.MUTED, false)
@@ -120,6 +140,8 @@ func _sync() -> void:
 	_slider.value = AudioSettings.get_engine_volume()
 	_density.value = GameSettings.get_density() * 100.0
 	_speed.value = GameSettings.get_speed()
+	_music.value = AudioSettings.get_music_volume()
+	_effects.value = AudioSettings.get_effects_volume()
 	_camera.value = GameSettings.get_camera_sensitivity() * 100.0
 	_syncing = false
 	_update_labels()
@@ -130,6 +152,8 @@ func _update_labels() -> void:
 	_density_label.text = "%s٪" % Fa.num(int(round(_density.value)))
 	_speed_label.text = "%s کیلومتر بر ساعت" % Fa.num(int(round(_speed.value)))
 	_camera_label.text = "%s٪" % Fa.num(int(round(_camera.value)))
+	_music_label.text = "%s٪" % Fa.num(int(round(_music.value)))
+	_effects_label.text = "%s٪" % Fa.num(int(round(_effects.value)))
 	_road_button.text = "جاده: خیس" if GameSettings.is_wet_road() else "جاده: خشک"
 	_graphics_button.text = "گرافیک: %s" % GraphicsSettings.NAMES[GraphicsSettings.get_quality()]
 
@@ -138,6 +162,15 @@ func _on_volume_changed(value: float) -> void:
 	_update_labels()
 	if not _syncing:
 		AudioSettings.set_engine_volume(value)
+
+
+func _on_audio_changed(_value: float) -> void:
+	_update_labels()
+	if _syncing:
+		return
+	AudioSettings.set_music_volume(_music.value)
+	AudioSettings.set_effects_volume(_effects.value)
+	audio_changed.emit()
 
 
 func _on_traffic_changed(_value: float) -> void:

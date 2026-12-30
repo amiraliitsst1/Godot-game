@@ -95,6 +95,11 @@ func _ready() -> void:
 	_roadside.name = "IranRoadside"
 	_roadside.setup(_player, _camera)
 	add_child(_roadside)
+	var audio := GameAudio.new()
+	audio.name = "GameAudio"
+	audio.setup(_player, _traffic)
+	add_child(audio)
+	_settings.audio_changed.connect(audio.apply_volumes)
 	if _performance_overlay_enabled():
 		var overlay: CanvasLayer = PerformanceOverlayScript.new()
 		overlay.name = "PerformanceOverlay"

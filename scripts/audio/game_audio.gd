@@ -1,0 +1,130 @@
+class_name GameAudio
+extends Node
+## Music and road sounds: the music loop, horns, the whoosh of a car passing
+## close by and the tyre squeal. It only reads the player and the traffic.
+
+const MUSIC := preload("res://assets/audio/game/music.wav")
+const SQUEAL := preload("res://assets/audio/game/squeal.wav")
+const WHOOSH := preload("res://assets/audio/game/whoosh.wav")
+const HORN_CAR := preload("res://assets/audio/game/horn_car.wav")
+const HORN_TRUCK := preload("res://assets/audio/game/horn_truck.wav")
+## Side distance between car centres that still counts as passing close (m).
+const PASS_SIDE := 4.2
+const HORN_PAUSE := 2.5
+
+var _player: PlayerCar
+var _traffic: TrafficManager
+var _music: AudioStreamPlayer
+var _squeal: AudioStreamPlayer
+var _voices: Array[AudioStreamPlayer] = []
+var _next_voice := 0
+## Instance id of a car -> its distance ahead on the previous frame.
+var _ahead: Dictionary = {}
+var _horn_wait := 0.0
+var _random := RandomNumberGenerator.new()
+
+
+func setup(player: PlayerCar, traffic: TrafficManager) -> void:
+	_player = player
+	_traffic = traffic
+
+
+func _ready() -> void:
+	# The music keeps playing in the pause menu.
+	process_mode = Node.PROCESS_MODE_ALWAYS
+	_music = _player_for(_looped(MUSIC))
+	_squeal = _player_for(_looped(SQUEAL))
+	for i in 4:
+		_voices.append(_player_for(null))
+	apply_volumes()
+	_music.play()
+
+
+## Volumes from the settings screen.
+func apply_volumes() -> void:
+	var music := AudioSettings.get_music_gain()
+	_music.volume_db = linear_to_db(maxf(music * 0.55, 0.0001))
+	_music.stream_paused = music <= 0.0
+
+
+func _process(delta: float) -> void:
+	if _player == null or _traffic == null:
+		return
+	_horn_wait = maxf(_horn_wait - delta, 0.0)
+	var driving := not get_tree().paused and _traffic.is_running() and _player.controls_enabled
+	_update_squeal(driving, delta)
+	if not driving:
+		_ahead.clear()
+		return
+	var speed := _player.get_forward_speed()
+	for car: TrafficCar in _traffic.get_active_cars():
+		var id := car.get_instance_id()
+		var ahead := _player.global_position.z - car.position.z
+		var side := absf(car.position.x - _player.global_position.x)
+		var before: float = _ahead.get(id, ahead)
+		_ahead[id] = ahead
+		# Passed (or was passed by) a car close beside us.
+		if signf(before) != signf(ahead) and absf(before - ahead) < 8.0 and side < PASS_SIDE:
+			var closing := absf(ahead - before) / maxf(delta, 0.001)
+			if closing > 3.0:
+				var near := 1.0 - side / PASS_SIDE
+				_play(WHOOSH, near * clampf(closing / 25.0, 0.3, 1.0), clampf(0.8 + closing / 60.0, 0.8, 1.6))
+				if speed > 14.0 and _random.randf() < 0.3:
+					_honk(car, 0.6)
+		# A car just ahead in our lane, closing fast, sounds its horn.
+		elif side < 1.6 and ahead > 3.0 and ahead < 14.0 and before - ahead > 9.0 * delta:
+			if _random.randf() < 0.5:
+				_honk(car, 0.8)
+			else:
+				_horn_wait = maxf(_horn_wait, 0.8)
+
+
+func _honk(car: TrafficCar, loudness: float) -> void:
+	if _horn_wait > 0.0:
+		return
+	_horn_wait = HORN_PAUSE
+	var truck := car.model_id == "zamyad" or car.model_id == "nissan"
+	_play(HORN_TRUCK if truck else HORN_CAR, loudness, _random.randf_range(0.93, 1.07))
+
+
+func _play(stream: AudioStream, loudness: float, pitch: float) -> void:
+	var gain := AudioSettings.get_effects_gain() * loudness
+	if gain <= 0.001:
+		return
+	var voice := _voices[_next_voice]
+	_next_voice = (_next_voice + 1) % _voices.size()
+	voice.stream = stream
+	voice.volume_db = linear_to_db(gain)
+	voice.pitch_scale = pitch
+	voice.play()
+
+
+## Squeals on hard braking and while the tail slides.
+func _update_squeal(driving: bool, delta: float) -> void:
+	var amount := 0.0
+	if driving and _player.get_forward_speed() > 14.0:
+		if Input.is_action_pressed("brake"):
+			amount = clampf((-_player.get_long_accel() - 6.0) / 5.0, 0.0, 1.0)
+	var target := amount * AudioSettings.get_effects_gain() * 0.35
+	var gain := move_toward(db_to_linear(_squeal.volume_db) if _squeal.playing else 0.0, target, delta * 2.0)
+	if gain <= 0.002:
+		_squeal.stop()
+		return
+	_squeal.volume_db = linear_to_db(gain)
+	if not _squeal.playing:
+		_squeal.play()
+
+
+func _player_for(stream: AudioStream) -> AudioStreamPlayer:
+	var player := AudioStreamPlayer.new()
+	player.stream = stream
+	add_child(player)
+	return player
+
+
+static func _looped(source: AudioStreamWAV) -> AudioStreamWAV:
+	var stream := source.duplicate() as AudioStreamWAV
+	stream.loop_mode = AudioStreamWAV.LOOP_FORWARD
+	stream.loop_begin = 0
+	stream.loop_end = int(stream.get_length() * stream.mix_rate)
+	return stream
