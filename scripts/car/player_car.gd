@@ -473,14 +473,16 @@ func _update_yaw(grip: float, delta: float) -> void:
 		var heading_sine := minf(base_heading + 0.22 * _drift + 0.05 * _slide, 0.66)
 		var heading_limit := asin(minf(side_speed / speed, heading_sine))
 		var heading := wrapf(_yaw, -PI, PI)
-		if absf(_steer_input) < 0.05 and _forward_speed > 3.0 and absf(heading) < PI * 0.5:
+		var steering_released := absf(_steer_input) < 0.05 and _forward_speed > 3.0
+		var facing_forward := absf(heading) < PI * 0.5
+		if steering_released and facing_forward:
 			# Self-aligning: critically damped return to the road. The heading
 			# comes back without overshoot or shaking, and the tyres limit how
 			# hard the car turns back so it never snaps.
 			var align_limit := minf(limit, cornering_high_speed * 2.0 / speed)
 			var align_damp := maxf(2.0 * sqrt(response * straighten_rate) - 1.0, 0.0)
 			target = clampf(-heading * straighten_rate - _yaw_rate * align_damp, -align_limit, align_limit)
-		elif absf(heading) < PI * 0.5:
+		elif facing_forward:
 			# Ease into the heading limit, and come back gently when the speed
 			# rises above it. The limit is lower at high speed for stability
 			# and higher at low speed, so steering stays lively at any speed.
