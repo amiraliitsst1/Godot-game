@@ -64,6 +64,7 @@ var _pop_player: AudioStreamPlayer
 
 var _rpm := IDLE_RPM
 var _gear := 1
+var _manual_gear := false
 var _throttle := 0.0
 var _brake := 0.0
 var _shift_cooldown := 0.0
@@ -196,6 +197,34 @@ func get_gear() -> int:
 	return _gear
 
 
+func is_manual_gear() -> bool:
+	return _manual_gear
+
+
+## Top speed of the current gear in m/s.
+func get_gear_top_speed() -> float:
+	return float(GEAR_TOP_SPEED[_gear]) * _gear_scale
+
+
+## Manual shift: from now on the driver chooses the gear.
+func shift_gear(direction: int) -> int:
+	_manual_gear = true
+	var next := clampi(_gear + direction, 1, 5)
+	if next != _gear:
+		_gear = next
+		_shift_cooldown = 0.35
+		if direction > 0:
+			_shift_cut = 1.0
+		else:
+			_blip = 1.0
+	return _gear
+
+
+func reset_gearbox() -> void:
+	_manual_gear = false
+	_gear = 1
+
+
 func get_throttle() -> float:
 	return _throttle
 
@@ -260,11 +289,11 @@ func _update_rpm(speed: float, delta: float) -> void:
 	target += 650.0 * _blip
 
 	if _limiter_active:
-		if _throttle < LIMITER_MIN_THROTTLE or _rpm < LIMITER_RELEASE_RPM or reversing or _gear != 5:
+		if _throttle < LIMITER_MIN_THROTTLE or _rpm < LIMITER_RELEASE_RPM or reversing or (not _manual_gear and _gear != 5):
 			_limiter_active = false
 			limiter_state_changed.emit(false)
 	else:
-		if not reversing and _gear == 5 and _throttle >= LIMITER_MIN_THROTTLE and _rpm >= LIMITER_RPM:
+		if not reversing and (_gear == 5 or _manual_gear) and _throttle >= LIMITER_MIN_THROTTLE and _rpm >= LIMITER_RPM:
 			_limiter_active = true
 			limiter_state_changed.emit(true)
 
@@ -282,6 +311,8 @@ func _update_rpm(speed: float, delta: float) -> void:
 
 func _update_gear(speed: float, delta: float) -> void:
 	_shift_cooldown = maxf(_shift_cooldown - delta, 0.0)
+	if _manual_gear:
+		return
 	if _shift_cooldown > 0.0:
 		return
 	var up_rpm := lerpf(2300.0, 6650.0, _throttle)

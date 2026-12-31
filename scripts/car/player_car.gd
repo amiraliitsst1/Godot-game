@@ -90,6 +90,9 @@ func _simulate(delta: float) -> void:
 	# kept, so lifting off the brake brings the power straight back.
 	_throttle *= 1.0 - _brake
 	var grip := tyre_grip * _surface_factor()
+	_blink_t += delta
+	if _visuals != null:
+		_visuals.set_indicators(indicator_side, hazards_on, fmod(_blink_t, 0.85) < 0.45)
 
 	if absf(steer_input) > 0.5:
 		_steer_hold = minf(_steer_hold + delta, 3.0)
@@ -192,7 +195,7 @@ func get_speed_kmh() -> float:
 func set_controls_enabled(enabled: bool) -> void:
 	controls_enabled = enabled
 	if _visuals != null:
-		_visuals.set_lights(enabled)
+		_visuals.set_lights(lights_on and enabled)
 	if not enabled:
 		_steer = 0.0
 		_steer_input = 0.0
@@ -396,6 +399,13 @@ func _apply_engine(v_forward: float, delta: float) -> float:
 	if _throttle > 0.0 and v_forward > -0.3:
 		# Wet asphalt limits the pull at low speed, not the engine power.
 		var pull := minf(traction_acceleration * lerpf(1.0, surface, 0.7), power_to_mass / maxf(speed, 1.0))
+		if _engine != null and _engine.is_manual_gear():
+			# Manual gears really matter: low gears pull harder, high
+			# gears are weaker and every gear has its own top speed.
+			pull *= [0.0, 1.30, 1.12, 1.0, 0.88, 0.78][gear]
+			var gear_top := _engine.get_gear_top_speed()
+			if v_forward > gear_top:
+				pull = 0.0
 		if _shift_time > 0.0:
 			# Smooth half-sine dip: it starts and ends at zero, so the car
 			# eases off and on through a gear change without a kick.
@@ -417,6 +427,9 @@ func _apply_engine(v_forward: float, delta: float) -> float:
 			v_forward = maxf(v_forward - reverse_acceleration * _brake * delta, -max_reverse_speed)
 
 	var slowing := resistance
+	if _engine != null and _engine.is_manual_gear() and v_forward > _engine.get_gear_top_speed() * 1.02:
+		# Over-revving in too low a gear: strong engine braking.
+		slowing += 2.6
 	if v_forward > 0.0:
 		# Hard cornering scrubs speed off through the tyres. Gentle lane
 		# changes cost almost nothing; held full lock at speed costs about
@@ -427,3 +440,46 @@ func _apply_engine(v_forward: float, delta: float) -> float:
 		slowing += engine_braking + engine_braking_per_speed * speed
 	v_forward = move_toward(v_forward, 0.0, slowing * delta)
 	return clampf(v_forward, -max_reverse_speed, max_speed)
+
+
+## --- Driver controls: indicators, hazards, lights, manual gears --------
+
+func toggle_indicator(side: int) -> int:
+	indicator_side = 0 if indicator_side == side else side
+	hazards_on = false
+	_blink_t = 0.0
+	return indicator_side
+
+
+func toggle_hazards() -> bool:
+	hazards_on = not hazards_on
+	if hazards_on:
+		indicator_side = 0
+	_blink_t = 0.0
+	return hazards_on
+
+
+func set_lights(on: bool) -> void:
+	lights_on = on
+	if _visuals != null:
+		_visuals.set_lights(on)
+
+
+func toggle_lights() -> bool:
+	set_lights(not lights_on)
+	return lights_on
+
+
+func shift_gear(direction: int) -> int:
+	return _engine.shift_gear(direction) if _engine != null else 1
+
+
+func get_gear() -> int:
+	return _engine.get_gear() if _engine != null else 1
+
+
+func reset_driver_controls() -> void:
+	indicator_side = 0
+	hazards_on = false
+	if _engine != null:
+		_engine.reset_gearbox()

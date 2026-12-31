@@ -18,6 +18,7 @@ var _music: AudioStreamPlayer
 var _squeal: AudioStreamPlayer
 var _wind: AudioStreamPlayer
 var _wind_gain := 0.0
+var _horn: AudioStreamPlayer
 var _voices: Array[AudioStreamPlayer] = []
 var _next_voice := 0
 ## Instance id of a car -> its distance ahead on the previous frame.
@@ -39,6 +40,7 @@ func _ready() -> void:
 	_wind = _player_for(_make_wind_stream())
 	_wind.volume_db = -80.0
 	_wind.play()
+	_horn = _player_for(_looped(HORN_CAR))
 	for i in 4:
 		_voices.append(_player_for(null))
 	apply_volumes()
@@ -182,3 +184,15 @@ static func _looped(source: AudioStreamWAV) -> AudioStreamWAV:
 	stream.loop_begin = 0
 	stream.loop_end = int(stream.get_length() * stream.mix_rate)
 	return stream
+
+
+## The player's own horn, held for as long as the button is down.
+func set_horn(on: bool) -> void:
+	if _horn == null:
+		return
+	if on and not _horn.playing:
+		_horn.volume_db = linear_to_db(maxf(AudioSettings.get_effects_gain() * 0.9, 0.0001))
+		_horn.pitch_scale = 1.0
+		_horn.play()
+	elif not on and _horn.playing:
+		_horn.stop()

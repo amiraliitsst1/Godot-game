@@ -157,4 +157,9 @@ var _forward_speed: float = 0.0
 var _crash_turn: float = 0.0
 ## Time not yet simulated by a fixed physics step (seconds).
 var _step_left: float = 0.0
+## Indicator state: -1 left, 0 off, +1 right. Hazards blink both sides.
+var indicator_side := 0
+var hazards_on := false
+var lights_on := false
+var _blink_t := 0.0
 

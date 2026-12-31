@@ -25,6 +25,11 @@ var _rear_wheels: Array[Node3D] = []
 var _suspension: CarSuspension
 var _damage: CarDamage
 var _lights: DenaLights
+var _lamp_front: Array[MeshInstance3D] = []
+var _lamp_rear: Array[MeshInstance3D] = []
+var _lamp_left: Array[MeshInstance3D] = []
+var _lamp_right: Array[MeshInstance3D] = []
+var _lights_on := false
 
 
 func _ready() -> void:
@@ -49,6 +54,7 @@ func _ready() -> void:
 			_lights = DenaLights.install(self, _suspension.get_body())
 		_damage = CarDamage.new()
 		_damage.setup(self, _suspension.get_body())
+	_build_lamps()
 	last_load_ms = (Time.get_ticks_usec() - started) / 1000.0
 	print("[load] player car %s: %.1f ms" % [car_id, last_load_ms])
 
@@ -107,8 +113,58 @@ func update_wheels(speed: float, steer_angle: float, delta: float) -> void:
 
 ## Switches the head, running and tail lamps on or off.
 func set_lights(on: bool) -> void:
+	_lights_on = on
 	if _lights != null:
 		_lights.set_lights(on)
+	for lamp in _lamp_front + _lamp_rear:
+		lamp.visible = on
+
+
+## Indicator lamps: side -1 left, +1 right, 0 off; hazards blink both.
+func set_indicators(side: int, hazards: bool, blink_on: bool) -> void:
+	for lamp in _lamp_left:
+		lamp.visible = blink_on and (hazards or side < 0)
+	for lamp in _lamp_right:
+		lamp.visible = blink_on and (hazards or side > 0)
+
+
+## Small glowing lamp boxes at the four corners, for every car model.
+## In this node's space the front points to +Z and the left side is +X.
+func _build_lamps() -> void:
+	var size := CarCatalog.half_size(car_id)
+	for side in [-1.0, 1.0]:
+		_lamp_front.append(_lamp(Vector3(side * (size.x - 0.24), 0.74, size.y - 0.05),
+				Color(1.0, 0.96, 0.82), Vector3(0.28, 0.11, 0.04)))
+		_lamp_rear.append(_lamp(Vector3(side * (size.x - 0.24), 0.78, -size.y + 0.05),
+				Color(1.0, 0.12, 0.10), Vector3(0.28, 0.10, 0.04)))
+		var indicator_front := _lamp(Vector3(side * (size.x - 0.02), 0.74, size.y - 0.28),
+				Color(1.0, 0.62, 0.08), Vector3(0.05, 0.10, 0.24))
+		var indicator_rear := _lamp(Vector3(side * (size.x - 0.02), 0.78, -size.y + 0.28),
+				Color(1.0, 0.62, 0.08), Vector3(0.05, 0.10, 0.24))
+		if side > 0.0:
+			_lamp_left.append_array([indicator_front, indicator_rear])
+		else:
+			_lamp_right.append_array([indicator_front, indicator_rear])
+	set_lights(_lights_on)
+	set_indicators(0, false, false)
+
+
+func _lamp(at: Vector3, color: Color, box_size: Vector3) -> MeshInstance3D:
+	var mesh := BoxMesh.new()
+	mesh.size = box_size
+	var material := StandardMaterial3D.new()
+	material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	material.albedo_color = color
+	material.emission_enabled = true
+	material.emission = color
+	material.emission_energy_multiplier = 2.2
+	mesh.material = material
+	var node := MeshInstance3D.new()
+	node.mesh = mesh
+	node.position = at
+	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(node)
+	return node
 
 
 ## Brightens the tail lamp LEDs while the brake pedal is pressed.

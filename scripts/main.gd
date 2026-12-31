@@ -25,6 +25,7 @@ var _garage: Garage
 var _missions: MissionTracker
 var _missions_screen: MissionsScreen
 var _graphics: GraphicsDirector
+var _audio: GameAudio
 var _roadside: IranRoadside
 @onready var _camera: Camera3D = $ChaseCamera
 ## Car that was loaded into the scene.
@@ -95,11 +96,22 @@ func _ready() -> void:
 	_roadside.name = "IranRoadside"
 	_roadside.setup(_player)
 	add_child(_roadside)
-	var audio := GameAudio.new()
-	audio.name = "GameAudio"
-	audio.setup(_player, _traffic)
-	add_child(audio)
-	_settings.audio_changed.connect(audio.apply_volumes)
+	_audio = GameAudio.new()
+	_audio.name = "GameAudio"
+	_audio.setup(_player, _traffic)
+	add_child(_audio)
+	_settings.audio_changed.connect(_audio.apply_volumes)
+	_hud.horn_changed.connect(func(on: bool) -> void: _audio.set_horn(on and _in_game))
+	_hud.indicator_pressed.connect(func(side: int) -> void:
+		_player.toggle_indicator(side)
+		_refresh_car_buttons())
+	_hud.hazards_pressed.connect(func() -> void:
+		_player.toggle_hazards()
+		_refresh_car_buttons())
+	_hud.lights_pressed.connect(func() -> void:
+		_graphics.set_headlights(_player.toggle_lights())
+		_refresh_car_buttons())
+	_hud.gear_shift.connect(func(direction: int) -> void: _player.shift_gear(direction))
 	if _performance_overlay_enabled():
 		var overlay: CanvasLayer = PerformanceOverlayScript.new()
 		overlay.name = "PerformanceOverlay"
@@ -380,6 +392,10 @@ func _on_direction_selected(mode: int, weather: int = GraphicsDirector.DAY) -> v
 	_in_game = true
 	_mode = mode
 	_graphics.set_weather(weather)
+	_player.reset_driver_controls()
+	_player.set_lights(weather != GraphicsDirector.DAY)
+	_graphics.set_headlights(_player.lights_on)
+	_refresh_car_buttons()
 	GameSettings.set_wet_road(weather == GraphicsDirector.RAIN)
 	_apply_road_surface()
 	_hud.set_mode_name(("دوطرفه" if mode == TrafficManager.Mode.TWO_WAY else "یک‌طرفه") + " • " + GraphicsDirector.WEATHER_NAMES[weather])
@@ -391,3 +407,7 @@ func _on_direction_selected(mode: int, weather: int = GraphicsDirector.DAY) -> v
 	_score.start_run()
 	_reward_due = true
 	_missions.start_run()
+
+
+func _refresh_car_buttons() -> void:
+	_hud.set_car_button_states(_player.indicator_side, _player.hazards_on, _player.lights_on)

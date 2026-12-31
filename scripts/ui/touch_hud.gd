@@ -6,6 +6,11 @@ extends CanvasLayer
 
 signal pause_pressed
 signal settings_pressed
+signal horn_changed(on: bool)
+signal indicator_pressed(side: int)
+signal hazards_pressed
+signal lights_pressed
+signal gear_shift(direction: int)
 
 const MARGIN_SIDE := 28.0
 const MARGIN_BOTTOM := 28.0
@@ -26,6 +31,7 @@ var _btn_pause: TouchScreenButton
 var _btn_gear: TouchScreenButton
 var _buttons: Array[TouchScreenButton] = []
 var _home: Array[Vector2] = []
+var _car_buttons: Dictionary = {}
 
 
 func _ready() -> void:
@@ -41,6 +47,7 @@ func _ready() -> void:
 	_btn_pause.released.connect(pause_pressed.emit)
 	_btn_gear.released.connect(settings_pressed.emit)
 	_buttons = [_btn_left, _btn_right, _btn_brake, _btn_accel, _btn_pause, _btn_gear]
+	_build_car_buttons()
 	_home.resize(_buttons.size())
 	get_viewport().size_changed.connect(_layout)
 	_layout()
@@ -98,4 +105,77 @@ func _layout() -> void:
 	_home[5] = Vector2(right - top.x * 2.0 - 14.0, MARGIN_TOP + safe.y)
 	for i in _buttons.size():
 		_buttons[i].position = _home[i]
+	_layout_car_buttons(screen, safe, steer, gas, bottom)
 	_driving.set_margins(safe)
+
+
+## Horn, indicators, hazards, lights and manual gears. Plain Buttons, so
+## they work with touch and mouse and never fight the steering fingers.
+func _build_car_buttons() -> void:
+	_car_buttons["horn"] = _car_button("Horn", "📯\nبوق")
+	_car_buttons["horn"].button_down.connect(func() -> void: horn_changed.emit(true))
+	_car_buttons["horn"].button_up.connect(func() -> void: horn_changed.emit(false))
+	_car_buttons["left"] = _car_button("IndicatorLeft", "◀ راهنما")
+	_car_buttons["left"].pressed.connect(func() -> void: indicator_pressed.emit(-1))
+	_car_buttons["right"] = _car_button("IndicatorRight", "راهنما ▶")
+	_car_buttons["right"].pressed.connect(func() -> void: indicator_pressed.emit(1))
+	_car_buttons["hazards"] = _car_button("Hazards", "⚠ جفت‌راهنما")
+	_car_buttons["hazards"].pressed.connect(func() -> void: hazards_pressed.emit())
+	_car_buttons["lights"] = _car_button("Lights", "💡 چراغ‌ها")
+	_car_buttons["lights"].pressed.connect(func() -> void: lights_pressed.emit())
+	_car_buttons["gear_up"] = _car_button("GearUp", "دنده ▲")
+	_car_buttons["gear_up"].pressed.connect(func() -> void: gear_shift.emit(1))
+	_car_buttons["gear_down"] = _car_button("GearDown", "دنده ▼")
+	_car_buttons["gear_down"].pressed.connect(func() -> void: gear_shift.emit(-1))
+
+
+func _car_button(node_name: String, text: String) -> Button:
+	var button := Button.new()
+	button.name = node_name
+	button.text = text
+	button.custom_minimum_size = Vector2(118, 68)
+	button.focus_mode = Control.FOCUS_NONE
+	button.add_theme_font_size_override("font_size", 21)
+	var style := StyleBoxFlat.new()
+	style.bg_color = Color(0.05, 0.07, 0.11, 0.62)
+	style.border_color = Color(1.0, 1.0, 1.0, 0.35)
+	style.set_border_width_all(2)
+	style.set_corner_radius_all(18)
+	button.add_theme_stylebox_override("normal", style)
+	var pressed := style.duplicate() as StyleBoxFlat
+	pressed.bg_color = Color(0.95, 0.62, 0.10, 0.85)
+	button.add_theme_stylebox_override("pressed", pressed)
+	button.add_theme_stylebox_override("hover", style)
+	button.add_theme_color_override("font_color", Color.WHITE)
+	add_child(button)
+	return button
+
+
+func _layout_car_buttons(screen: Vector2, safe: Vector4, steer: Vector2, gas: Vector2, bottom: float) -> void:
+	if _car_buttons.is_empty():
+		return
+	var left := MARGIN_SIDE + safe.x
+	var right := screen.x - MARGIN_SIDE - safe.z
+	var size := Vector2(118, 68)
+	# Indicators sit just above the steering buttons.
+	_car_buttons["left"].position = Vector2(left, bottom - steer.y - size.y - 14.0)
+	_car_buttons["right"].position = Vector2(left + size.x + 14.0, bottom - steer.y - size.y - 14.0)
+	# Hazards and lights on the left edge, clear of the score panel.
+	_car_buttons["hazards"].position = Vector2(left, 196.0 + safe.y)
+	_car_buttons["lights"].position = Vector2(left, 196.0 + safe.y + size.y + 12.0)
+	# Horn above the brake, gears stacked above the accelerator.
+	_car_buttons["horn"].position = Vector2(right - gas.x - PEDAL_GAP - 150.0, bottom - 176.0 - size.y - 14.0)
+	_car_buttons["gear_up"].position = Vector2(right - size.x, bottom - gas.y - size.y * 2.0 - 26.0)
+	_car_buttons["gear_down"].position = Vector2(right - size.x, bottom - gas.y - size.y - 14.0)
+	for key in _car_buttons:
+		_car_buttons[key].size = size
+
+
+## Lights up the buttons that are switched on.
+func set_car_button_states(indicator_side: int, hazards: bool, lights: bool) -> void:
+	if _car_buttons.is_empty():
+		return
+	_car_buttons["left"].modulate = Color(1.5, 1.15, 0.55) if indicator_side < 0 or hazards else Color.WHITE
+	_car_buttons["right"].modulate = Color(1.5, 1.15, 0.55) if indicator_side > 0 or hazards else Color.WHITE
+	_car_buttons["hazards"].modulate = Color(1.5, 1.15, 0.55) if hazards else Color.WHITE
+	_car_buttons["lights"].modulate = Color(1.4, 1.3, 0.8) if lights else Color.WHITE

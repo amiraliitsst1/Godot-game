@@ -34,6 +34,8 @@ var _weather := DAY
 var _rain: CPUParticles3D
 var _rain_audio: AudioStreamPlayer
 var _headlights: Array[SpotLight3D] = []
+var _lights_on := false
+var _headlight_energy := 0.0
 
 static var _road_normal: Texture2D
 static var _road_height: Texture2D
@@ -385,8 +387,9 @@ func _apply_weather() -> void:
 	_environment.fog_light_color = preset[7]
 	_environment.fog_depth_begin = float(preset[8])
 	_environment.fog_depth_end = float(preset[9])
-	for lamp in _headlights:
-		lamp.light_energy = float(preset[10])
+	_headlight_energy = float(preset[10])
+	_lights_on = _weather != DAY
+	_apply_headlights()
 	if _scenery != null:
 		_scenery.set_ridge_tint(preset[11])
 	if _rain != null:
@@ -460,3 +463,16 @@ static func _make_rain_stream() -> AudioStreamWAV:
 	stream.loop_begin = 0
 	stream.loop_end = frames
 	return stream
+
+
+## Headlight beams follow the driver's light switch; at day they still
+## shine a little so the switch is visible in every weather.
+func set_headlights(on: bool) -> void:
+	_lights_on = on
+	_apply_headlights()
+
+
+func _apply_headlights() -> void:
+	var energy := maxf(_headlight_energy, 2.2) if _lights_on else 0.0
+	for lamp in _headlights:
+		lamp.light_energy = energy
