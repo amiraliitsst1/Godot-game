@@ -93,7 +93,7 @@ func _ready() -> void:
 	# The Iranian highway around the road. It only reads the player.
 	_roadside = IranRoadside.new()
 	_roadside.name = "IranRoadside"
-	_roadside.setup(_player, _camera)
+	_roadside.setup(_player)
 	add_child(_roadside)
 	var audio := GameAudio.new()
 	audio.name = "GameAudio"

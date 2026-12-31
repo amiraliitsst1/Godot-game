@@ -19,13 +19,10 @@ const BODY_KEYS := {
 	"405slx": "body",
 	"L90": "body",
 	"saipa nasim": "07 - Default",
-	"paykan": "body",
-	"samand": "body",
-	"tiba": "body",
 }
-## A model id that reuses the materials of another model: the police car is a
-## Samand and the blue Nissan is the Zamyad pickup (the Iranian Nissan).
-const MODEL_ALIAS := {"police": "samand", "nissan": "zamyad"}
+## A model id that reuses the materials of another model: the police car is an
+## L90 and the blue Nissan is the Zamyad pickup (the Iranian Nissan).
+const MODEL_ALIAS := {"police": "L90", "nissan": "zamyad"}
 
 ## Realistic car paint colours: [colour, metallic, roughness].
 ## White, silver, grey and black are more common in traffic (see PALETTE_WEIGHTS).

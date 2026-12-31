@@ -1,6 +1,6 @@
 class_name PoliceCarKit
 extends Node3D
-## Iranian traffic police (پلیس راهور) look on the police Samand: white body with a dark green stripe, "پلیس" on both doors and a
+## Iranian traffic police (پلیس راهور) look on the police L90: white body with a dark green stripe, "پلیس" on both doors and a
 ## flashing blue/red light bar on the roof. It is a child of TrafficCar and
 ## only changes how the car looks; driving and collisions stay the same.
 
@@ -46,7 +46,7 @@ func _ready() -> void:
 		half_length = parent.half_length
 	# Green stripe along both sides of the white body.
 	for side in [-1.0, 1.0]:
-		_box(self, _stripe, Vector3(side * (half_width - 0.012), 0.80, 0.0),
+		_box(self, _stripe, Vector3(side * (half_width - 0.012), 0.82, 0.0),
 				Vector3(0.02, 0.11, half_length * 1.7))
 		# "پلیس" on each front door.
 		var label := Label3D.new()
@@ -64,9 +64,9 @@ func _ready() -> void:
 		label.rotation.y = side * PI * 0.5
 		add_child(label)
 	# Roof light bar: a dark base under a blue and a red lamp.
-	_box(self, _base, Vector3(0.0, 1.535, -0.30), Vector3(1.02, 0.07, 0.24))
-	_blue = _box(self, _blue_off, Vector3(-0.28, 1.60, -0.30), Vector3(0.46, 0.11, 0.22))
-	_red = _box(self, _red_off, Vector3(0.28, 1.60, -0.30), Vector3(0.46, 0.11, 0.22))
+	_box(self, _base, Vector3(0.0, 1.485, 0.05), Vector3(1.02, 0.07, 0.24))
+	_blue = _box(self, _blue_off, Vector3(-0.28, 1.54, 0.05), Vector3(0.46, 0.11, 0.22))
+	_red = _box(self, _red_off, Vector3(0.28, 1.54, 0.05), Vector3(0.46, 0.11, 0.22))
 	_apply_flash()
 
 

@@ -1,33 +1,33 @@
 extends Node3D
-## Calm, weighty handling (the "handling test" video), a little quicker: the
-## steering builds up gradually, lane changes are smooth and the car does not
-## drift. Releasing the steering gently lines it up with the road.
+## Handling after the reference video: strong acceleration up to high speed,
+## quick and smooth lane changes, steady at speed and no drifting. Releasing
+## the steering lines the car up with the road.
 ## The car drives on a flat plane (XZ). Forward is -Z. Steering input > 0 turns right.
 
 @export_group("Engine")
-## Top speed in metres per second (drag sets the real top speed, about 230 km/h).
-@export var max_speed: float = 65.0
+## Top speed in metres per second (about 288 km/h).
+@export var max_speed: float = 80.0
 ## Top reverse speed in metres per second.
 @export var max_reverse_speed: float = 9.0
 ## Wheel power divided by mass (W/kg). Sets acceleration at higher speeds.
-@export var power_to_mass: float = 90.0
+@export var power_to_mass: float = 170.0
 ## Strongest acceleration the front tyres can deliver from low speed (m/s^2).
-@export var traction_acceleration: float = 4.8
+@export var traction_acceleration: float = 8.0
 ## Full brake deceleration on a dry road (m/s^2).
-@export var brake_deceleration: float = 12.5
+@export var brake_deceleration: float = 15.0
 ## Reverse acceleration in metres per second squared.
 @export var reverse_acceleration: float = 3.0
 ## Rolling resistance (m/s^2).
 @export var rolling_resistance: float = 0.13
 ## Air drag: deceleration = air_drag * speed^2.
-@export var air_drag: float = 0.00028
+@export var air_drag: float = 0.00026
 ## Engine braking with the accelerator released (m/s^2), plus a part that
 ## grows with speed.
 @export var engine_braking: float = 0.45
 @export var engine_braking_per_speed: float = 0.008
 ## How fast the pedals go down and come back up (full travel per second).
-@export var pedal_press_rate: float = 4.2
-@export var pedal_release_rate: float = 9.0
+@export var pedal_press_rate: float = 6.0
+@export var pedal_release_rate: float = 10.0
 ## Half width of the asphalt in metres (16 m road -> 8.0).
 @export var road_half_width: float = 8.0
 ## How firmly sideways speed is taken away near the road edge (m/s^2).
@@ -42,27 +42,27 @@ extends Node3D
 ## Maximum steering angle at low speed in radians.
 @export var low_speed_steer: float = 0.55
 ## Cornering asked for by full steering, at low and at high speed (m/s^2).
-## About 1 to 1.2 g, a little more alert at speed.
-@export var cornering_low_speed: float = 10.0
-@export var cornering_high_speed: float = 12.0
+## About 1.2 to 1.3 g, a sporty road car.
+@export var cornering_low_speed: float = 17.0
+@export var cornering_high_speed: float = 16.0
 ## How fast the steering input builds and returns (full lock per second).
-## Full lock takes about 0.24 s, full return about 0.15 s.
-@export var steer_rate: float = 4.2
-@export var steer_return_rate: float = 6.5
+## Full lock takes about 0.17 s, full return about 0.13 s.
+@export var steer_rate: float = 7.0
+@export var steer_return_rate: float = 10.0
 ## Time the body needs to start turning, at low and high speed (seconds).
-@export var yaw_response_low: float = 0.068
-@export var yaw_response_high: float = 0.115
+@export var yaw_response_low: float = 0.05
+@export var yaw_response_high: float = 0.07
 ## Total tyre grip on a dry road (m/s^2). Braking and cornering share it.
-@export var tyre_grip: float = 13.5
+@export var tyre_grip: float = 40.0
 ## How stiffly the tyres remove sideways slip (per second).
-@export var lateral_grip: float = 22.0
+@export var lateral_grip: float = 30.0
 ## Largest slide angle in degrees, so a slide is always catchable.
 @export var max_slip_angle: float = 7.0
 ## Sideways speed (m/s) reached while a steering button is held. It limits the
 ## heading angle, so lane changes feel the same at any speed and never spin.
-@export var max_side_speed: float = 8.5
+@export var max_side_speed: float = 13.0
 ## How quickly the car straightens along the road when steering is released.
-@export var straighten_rate: float = 16.0
+@export var straighten_rate: float = 22.0
 ## Largest slide angle while drifting (long hard turn), in degrees.
 @export var drift_slip_angle: float = 7.0
 ## Below this speed (m/s) hard turns do not start a drift.

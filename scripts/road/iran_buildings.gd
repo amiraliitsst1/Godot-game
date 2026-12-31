@@ -135,17 +135,3 @@ static func trees(count: int, seed_value: int) -> MeshInstance3D:
 		mesh.cylinder(at + Vector3(0, 0.7 + tall * 0.35, 0), 0.72, tall * 0.65, leaf, 8, 0.02)
 	return mesh.instance(260.0, true)
 
-
-## Mount Damavand with its snow cap, seen far ahead.
-static func damavand() -> MeshInstance3D:
-	var mesh := IranMesh.new()
-	var rock := Color(0.42, 0.47, 0.60)
-	var snow := Color(0.95, 0.97, 1.0)
-	mesh.cylinder(Vector3(0, -5, 0), 150.0, 80.0, rock, 20, 52.0)
-	mesh.cylinder(Vector3(0, 75, 0), 52.0, 34.0, snow, 20, 9.0)
-	var node := mesh.instance(0.0)
-	var material := IranMesh.material().duplicate() as StandardMaterial3D
-	material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	material.disable_fog = true
-	node.mesh.surface_set_material(0, material)
-	return node

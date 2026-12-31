@@ -4,8 +4,7 @@ extends RefCounted
 ## material group, so a whole car needs one MeshInstance3D per group instead of
 ## the 13-29 separate mesh nodes of the imported FBX. Every car of the same
 ## model shares the merged mesh; only the paint material differs per car.
-## The Paykan, Samand, Tiba and the police Samand have no FBX in the project;
-## IranCarModels builds them.
+## The police car is an L90 with the police kit of PoliceCarKit.
 
 const MODEL_SCENES := {
 	"132": preload("res://assets/models/traffic/132.FBX"),
@@ -14,6 +13,7 @@ const MODEL_SCENES := {
 	"L90": preload("res://assets/models/traffic/L90.FBX"),
 	"saipa nasim": preload("res://assets/models/traffic/saipa nasim.FBX"),
 	"zamyad": preload("res://assets/models/traffic/zamyad.FBX"),
+	"police": preload("res://assets/models/traffic/L90.FBX"),
 	# The blue Nissan is the same textured pickup in its classic blue.
 	"nissan": preload("res://assets/models/traffic/zamyad.FBX"),
 	"dena": preload("res://assets/models/car/dena-shop.FBX"),
@@ -59,11 +59,6 @@ static func get_cache(model_id: String) -> Dictionary:
 
 ## An instance of the source model with the tuned materials applied.
 static func _source(model_id: String) -> Node3D:
-	var shape := "samand" if model_id == "police" else model_id
-	if IranCarModels.is_procedural(shape):
-		var built := IranCarModels.build(shape)
-		TrafficMaterials.apply_to(built, model_id, TrafficMaterials.WHITE_PAINT)
-		return built
 	var packed := MODEL_SCENES[model_id] as PackedScene
 	var instance := packed.instantiate() as Node3D
 	if model_id == "dena":

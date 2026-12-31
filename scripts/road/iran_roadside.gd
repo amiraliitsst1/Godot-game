@@ -12,17 +12,14 @@ const SIGN_X := 10.9
 const RAIL_X := 8.75
 
 var _player: PlayerCar
-var _camera: Camera3D
 ## Nodes that are moved PERIOD ahead once they are behind the player.
 var _recycled: Array[Node3D] = []
 var _lines: Node3D
 var _centre_line: MeshInstance3D
-var _mountain: MeshInstance3D
 
 
-func setup(player: PlayerCar, camera: Camera3D) -> void:
+func setup(player: PlayerCar) -> void:
 	_player = player
-	_camera = camera
 
 
 ## Two-way roads get the double yellow line in the middle.
@@ -35,8 +32,6 @@ func _ready() -> void:
 	_build_furniture()
 	_build_signs()
 	_build_places()
-	_mountain = IranBuildings.damavand()
-	add_child(_mountain)
 
 
 func _process(_delta: float) -> void:
@@ -51,8 +46,6 @@ func _process(_delta: float) -> void:
 			node.position.z += PERIOD
 	# Solid lines look the same wherever they are, so they just follow.
 	_lines.position.z = player_z
-	if _camera != null:
-		_mountain.position = Vector3(-150.0, 0.0, _camera.global_position.z - 470.0)
 
 
 ## z is the distance down the road from the start of a period.
