@@ -2,8 +2,8 @@ class_name TrafficManager
 extends "res://scripts/traffic/traffic_manager_base.gd"
 ## Traffic spawning, pooling, collisions and settings. Lane-change and pothole helpers live in traffic_manager_base.gd.
 
-## Share of new traffic cars that are traffic police cars (پلیس راهور, a Samand in police colours).
-const POLICE_SHARE := 0.07
+## Police are removed for now; the model id stays so the dormant chase
+## code in police_chase.gd still compiles if it is ever switched back on.
 const POLICE_MODEL := "police"
 
 func _ready() -> void:
@@ -157,24 +157,18 @@ func _prefill() -> void:
 		lanes[i] = lanes[j]
 		lanes[j] = tmp
 	var zamyad_spawned := false
-	var police_spawned := false
 	for n in target:
 		var lane: int = int(lanes[n % LANE_COUNT])
 		for attempt in 12:
 			var dist := _rng.randf_range(SPAWN_AHEAD_NEAR, SPAWN_AHEAD_FAR)
-			# Make sure at least one Zamyad and one police car are on the road:
-			# the aggressive pickup and the traffic police are always there to see.
+			# Make sure at least one Zamyad is on the road.
 			var forced := ""
 			if not zamyad_spawned:
 				forced = TrafficCar.AGGRESSIVE_MODEL
-			elif not police_spawned:
-				forced = POLICE_MODEL
 			var spawned := _spawn_at(lane, player_z - dist, 0.0, forced)
 			if spawned != null:
 				if spawned.model_id == TrafficCar.AGGRESSIVE_MODEL:
 					zamyad_spawned = true
-				elif spawned.model_id == POLICE_MODEL:
-					police_spawned = true
 				break
 
 
@@ -202,9 +196,6 @@ func _spawn_at(lane: int, z: float, min_cruise: float = 0.0, forced_model: Strin
 	var model_id := forced_model
 	if model_id == "":
 		model_id = TrafficCar.MODEL_IDS[_rng.randi_range(0, TrafficCar.MODEL_IDS.size() - 1)]
-		# Sometimes a traffic police car joins the road.
-		if _rng.randf() < POLICE_SHARE:
-			model_id = POLICE_MODEL
 	var car := _acquire_car(model_id)
 	if car == null:
 		return null
@@ -238,8 +229,6 @@ func _spawn_at(lane: int, z: float, min_cruise: float = 0.0, forced_model: Strin
 	var paint := _pick_color(z)
 	if model_id == "nissan":
 		paint = TrafficMaterials.NISSAN_BLUE
-	elif model_id == POLICE_MODEL:
-		paint = TrafficMaterials.WHITE_PAINT
 	car.setup(model_id, paint)
 	car.place(lane, lane_x, z, direction, start_speed)
 	car.lane_change_cooldown = _rng.randf_range(1.0, car.change_cooldown)

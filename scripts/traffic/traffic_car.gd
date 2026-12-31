@@ -16,9 +16,9 @@ extends Node3D
 ## quick lane changes and late braking.
 
 ## Iranian traffic models: Pride 132, Peugeot 206, Peugeot 405, Samand (L90),
-## Saipa Nasim, Zamyad pickup, Dena, Nissan Blue and the police car.
+## Saipa Nasim, Zamyad pickup, Dena and Nissan Blue.
 const MODEL_IDS: Array[String] = ["132", "206h", "405slx", "L90", "saipa nasim", "zamyad",
-		"dena", "nissan", "police"]
+		"dena", "nissan"]
 
 ## Size (half extents in metres) and mass (kg) of each model.
 ## Measured from the imported mesh bounds of each FBX (the Paykan and the
