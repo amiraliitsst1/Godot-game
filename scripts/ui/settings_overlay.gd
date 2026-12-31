@@ -9,6 +9,7 @@ signal traffic_changed
 signal road_changed
 signal graphics_changed
 signal audio_changed
+signal gearbox_changed
 
 var _root: Control
 var _slider: HSlider
@@ -25,6 +26,7 @@ var _speed_label: Label
 var _camera_label: Label
 var _road_button: Button
 var _graphics_button: Button
+var _gearbox_button: Button
 var _syncing := false
 
 
@@ -99,7 +101,10 @@ func _build() -> void:
 	_graphics_button = UiTheme.button("GraphicsButton", "", "blue", Vector2(235, 76))
 	_graphics_button.pressed.connect(_on_graphics_pressed)
 	buttons.add_child(_graphics_button)
-	for button in [_road_button, _graphics_button]:
+	_gearbox_button = UiTheme.button("GearboxButton", "", "blue", Vector2(205, 76))
+	_gearbox_button.pressed.connect(_on_gearbox_pressed)
+	buttons.add_child(_gearbox_button)
+	for button in [_road_button, _graphics_button, _gearbox_button]:
 		button.add_theme_font_size_override("font_size", 21)
 	var done := UiTheme.button("CloseButton", "انجام شد", "orange", Vector2(180, 76), "check")
 	done.pressed.connect(close)
@@ -156,6 +161,7 @@ func _update_labels() -> void:
 	_effects_label.text = "%s٪" % Fa.num(int(round(_effects.value)))
 	_road_button.text = "جاده: خیس" if GameSettings.is_wet_road() else "جاده: خشک"
 	_graphics_button.text = "گرافیک: %s" % GraphicsSettings.NAMES[GraphicsSettings.get_quality()]
+	_gearbox_button.text = "دنده: دستی" if GameSettings.is_manual_gear() else "دنده: اتومات"
 
 
 func _on_volume_changed(value: float) -> void:
@@ -198,3 +204,9 @@ func _on_road_pressed() -> void:
 	GameSettings.set_wet_road(not GameSettings.is_wet_road())
 	_update_labels()
 	road_changed.emit()
+
+
+func _on_gearbox_pressed() -> void:
+	GameSettings.set_manual_gear(not GameSettings.is_manual_gear())
+	_update_labels()
+	gearbox_changed.emit()

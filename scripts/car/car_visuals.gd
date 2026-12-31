@@ -133,14 +133,17 @@ func set_indicators(side: int, hazards: bool, blink_on: bool) -> void:
 func _build_lamps() -> void:
 	var size := CarCatalog.half_size(car_id)
 	for side in [-1.0, 1.0]:
-		_lamp_front.append(_lamp(Vector3(side * (size.x - 0.24), 0.74, size.y - 0.05),
-				Color(1.0, 0.96, 0.82), Vector3(0.28, 0.11, 0.04)))
-		_lamp_rear.append(_lamp(Vector3(side * (size.x - 0.24), 0.78, -size.y + 0.05),
-				Color(1.0, 0.12, 0.10), Vector3(0.28, 0.10, 0.04)))
-		var indicator_front := _lamp(Vector3(side * (size.x - 0.02), 0.74, size.y - 0.28),
-				Color(1.0, 0.62, 0.08), Vector3(0.05, 0.10, 0.24))
-		var indicator_rear := _lamp(Vector3(side * (size.x - 0.02), 0.78, -size.y + 0.28),
-				Color(1.0, 0.62, 0.08), Vector3(0.05, 0.10, 0.24))
+		# The Dena already has detailed lamps; other cars get slim lamps
+		# sitting flush in the body instead of bars sticking out.
+		if _lights == null:
+			_lamp_front.append(_lamp(Vector3(side * (size.x - 0.27), 0.72, size.y - 0.10),
+					Color(1.0, 0.95, 0.80), Vector3(0.26, 0.10, 0.03)))
+			_lamp_rear.append(_lamp(Vector3(side * (size.x - 0.27), 0.76, -size.y + 0.10),
+					Color(0.95, 0.10, 0.08), Vector3(0.26, 0.09, 0.03)))
+		var indicator_front := _lamp(Vector3(side * (size.x - 0.10), 0.72, size.y - 0.09),
+				Color(1.0, 0.60, 0.05), Vector3(0.11, 0.09, 0.03))
+		var indicator_rear := _lamp(Vector3(side * (size.x - 0.10), 0.76, -size.y + 0.09),
+				Color(1.0, 0.60, 0.05), Vector3(0.11, 0.09, 0.03))
 		if side > 0.0:
 			_lamp_left.append_array([indicator_front, indicator_rear])
 		else:

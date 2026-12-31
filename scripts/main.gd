@@ -84,6 +84,7 @@ func _ready() -> void:
 	_settings.traffic_changed.connect(_apply_traffic_settings)
 	_apply_traffic_settings()
 	_settings.road_changed.connect(_apply_road_surface)
+	_settings.gearbox_changed.connect(_apply_gearbox)
 	_apply_road_surface()
 	_graphics = GraphicsDirector.new()
 	_graphics.name = "Graphics"
@@ -411,3 +412,8 @@ func _on_direction_selected(mode: int, weather: int = GraphicsDirector.DAY) -> v
 
 func _refresh_car_buttons() -> void:
 	_hud.set_car_button_states(_player.indicator_side, _player.hazards_on, _player.lights_on)
+
+
+func _apply_gearbox() -> void:
+	_hud.set_gear_buttons_visible(GameSettings.is_manual_gear())
+	_player.set_gearbox_manual(GameSettings.is_manual_gear())

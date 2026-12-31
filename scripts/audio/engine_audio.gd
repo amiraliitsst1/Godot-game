@@ -207,8 +207,13 @@ func get_gear_top_speed() -> float:
 
 
 ## Manual shift: from now on the driver chooses the gear.
+func set_manual_gear(manual: bool) -> void:
+	_manual_gear = manual
+
+
 func shift_gear(direction: int) -> int:
-	_manual_gear = true
+	if not _manual_gear:
+		return _gear
 	var next := clampi(_gear + direction, 1, 5)
 	if next != _gear:
 		_gear = next
@@ -220,8 +225,8 @@ func shift_gear(direction: int) -> int:
 	return _gear
 
 
-func reset_gearbox() -> void:
-	_manual_gear = false
+func reset_gearbox(manual: bool = false) -> void:
+	_manual_gear = manual
 	_gear = 1
 
 

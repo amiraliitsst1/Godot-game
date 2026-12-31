@@ -112,43 +112,58 @@ func _layout() -> void:
 ## Horn, indicators, hazards, lights and manual gears. Plain Buttons, so
 ## they work with touch and mouse and never fight the steering fingers.
 func _build_car_buttons() -> void:
-	_car_buttons["horn"] = _car_button("Horn", "📯\nبوق")
+	_car_buttons["horn"] = _car_button("Horn", "📯 بوق", Color(0.98, 0.55, 0.12))
 	_car_buttons["horn"].button_down.connect(func() -> void: horn_changed.emit(true))
 	_car_buttons["horn"].button_up.connect(func() -> void: horn_changed.emit(false))
-	_car_buttons["left"] = _car_button("IndicatorLeft", "◀ راهنما")
+	_car_buttons["left"] = _car_button("IndicatorLeft", "◀ راهنما", Color(1.0, 0.72, 0.15))
 	_car_buttons["left"].pressed.connect(func() -> void: indicator_pressed.emit(-1))
-	_car_buttons["right"] = _car_button("IndicatorRight", "راهنما ▶")
+	_car_buttons["right"] = _car_button("IndicatorRight", "راهنما ▶", Color(1.0, 0.72, 0.15))
 	_car_buttons["right"].pressed.connect(func() -> void: indicator_pressed.emit(1))
-	_car_buttons["hazards"] = _car_button("Hazards", "⚠ جفت‌راهنما")
+	_car_buttons["hazards"] = _car_button("Hazards", "⚠ جفت‌راهنما", Color(1.0, 0.45, 0.10))
 	_car_buttons["hazards"].pressed.connect(func() -> void: hazards_pressed.emit())
-	_car_buttons["lights"] = _car_button("Lights", "💡 چراغ‌ها")
+	_car_buttons["lights"] = _car_button("Lights", "💡 چراغ‌ها", Color(0.45, 0.80, 1.0))
 	_car_buttons["lights"].pressed.connect(func() -> void: lights_pressed.emit())
-	_car_buttons["gear_up"] = _car_button("GearUp", "دنده ▲")
+	_car_buttons["gear_up"] = _car_button("GearUp", "دنده ▲", Color(0.35, 0.90, 0.55))
 	_car_buttons["gear_up"].pressed.connect(func() -> void: gear_shift.emit(1))
-	_car_buttons["gear_down"] = _car_button("GearDown", "دنده ▼")
+	_car_buttons["gear_down"] = _car_button("GearDown", "دنده ▼", Color(0.35, 0.90, 0.55))
 	_car_buttons["gear_down"].pressed.connect(func() -> void: gear_shift.emit(-1))
 
 
-func _car_button(node_name: String, text: String) -> Button:
+func _car_button(node_name: String, text: String, accent: Color) -> Button:
 	var button := Button.new()
 	button.name = node_name
 	button.text = text
-	button.custom_minimum_size = Vector2(118, 68)
+	button.custom_minimum_size = Vector2(128, 64)
 	button.focus_mode = Control.FOCUS_NONE
-	button.add_theme_font_size_override("font_size", 21)
+	button.add_theme_font_size_override("font_size", 22)
+	button.set_meta("accent", accent)
 	var style := StyleBoxFlat.new()
-	style.bg_color = Color(0.05, 0.07, 0.11, 0.62)
-	style.border_color = Color(1.0, 1.0, 1.0, 0.35)
+	style.bg_color = Color(0.04, 0.06, 0.10, 0.72)
+	style.border_color = Color(accent.r, accent.g, accent.b, 0.85)
 	style.set_border_width_all(2)
-	style.set_corner_radius_all(18)
+	style.set_corner_radius_all(32)
+	style.shadow_color = Color(0, 0, 0, 0.45)
+	style.shadow_size = 6
+	style.shadow_offset = Vector2(0, 3)
+	style.content_margin_top = 6
+	style.content_margin_bottom = 6
 	button.add_theme_stylebox_override("normal", style)
 	var pressed := style.duplicate() as StyleBoxFlat
-	pressed.bg_color = Color(0.95, 0.62, 0.10, 0.85)
+	pressed.bg_color = Color(accent.r, accent.g, accent.b, 0.92)
 	button.add_theme_stylebox_override("pressed", pressed)
 	button.add_theme_stylebox_override("hover", style)
 	button.add_theme_color_override("font_color", Color.WHITE)
+	button.add_theme_color_override("font_pressed_color", Color(0.08, 0.06, 0.02))
 	add_child(button)
 	return button
+
+
+## Gear buttons only exist in manual mode, chosen in settings.
+func set_gear_buttons_visible(on: bool) -> void:
+	if _car_buttons.is_empty():
+		return
+	_car_buttons["gear_up"].visible = on
+	_car_buttons["gear_down"].visible = on
 
 
 func _layout_car_buttons(screen: Vector2, safe: Vector4, steer: Vector2, gas: Vector2, bottom: float) -> void:
@@ -156,7 +171,7 @@ func _layout_car_buttons(screen: Vector2, safe: Vector4, steer: Vector2, gas: Ve
 		return
 	var left := MARGIN_SIDE + safe.x
 	var right := screen.x - MARGIN_SIDE - safe.z
-	var size := Vector2(118, 68)
+	var size := Vector2(128, 64)
 	# Indicators sit just above the steering buttons.
 	_car_buttons["left"].position = Vector2(left, bottom - steer.y - size.y - 14.0)
 	_car_buttons["right"].position = Vector2(left + size.x + 14.0, bottom - steer.y - size.y - 14.0)
@@ -175,7 +190,15 @@ func _layout_car_buttons(screen: Vector2, safe: Vector4, steer: Vector2, gas: Ve
 func set_car_button_states(indicator_side: int, hazards: bool, lights: bool) -> void:
 	if _car_buttons.is_empty():
 		return
-	_car_buttons["left"].modulate = Color(1.5, 1.15, 0.55) if indicator_side < 0 or hazards else Color.WHITE
-	_car_buttons["right"].modulate = Color(1.5, 1.15, 0.55) if indicator_side > 0 or hazards else Color.WHITE
-	_car_buttons["hazards"].modulate = Color(1.5, 1.15, 0.55) if hazards else Color.WHITE
-	_car_buttons["lights"].modulate = Color(1.4, 1.3, 0.8) if lights else Color.WHITE
+	_set_active(_car_buttons["left"], indicator_side < 0 or hazards)
+	_set_active(_car_buttons["right"], indicator_side > 0 or hazards)
+	_set_active(_car_buttons["hazards"], hazards)
+	_set_active(_car_buttons["lights"], lights)
+
+
+func _set_active(button: Button, active: bool) -> void:
+	var style := button.get_theme_stylebox("normal").duplicate() as StyleBoxFlat
+	var accent: Color = button.get_meta("accent")
+	style.bg_color = Color(accent.r, accent.g, accent.b, 0.92) if active else Color(0.04, 0.06, 0.10, 0.72)
+	button.add_theme_stylebox_override("normal", style)
+	button.add_theme_color_override("font_color", Color(0.08, 0.06, 0.02) if active else Color.WHITE)

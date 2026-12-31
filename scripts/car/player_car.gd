@@ -482,4 +482,9 @@ func reset_driver_controls() -> void:
 	indicator_side = 0
 	hazards_on = false
 	if _engine != null:
-		_engine.reset_gearbox()
+		_engine.reset_gearbox(GameSettings.is_manual_gear())
+
+
+func set_gearbox_manual(manual: bool) -> void:
+	if _engine != null:
+		_engine.set_manual_gear(manual)

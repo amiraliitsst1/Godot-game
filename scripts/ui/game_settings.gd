@@ -13,6 +13,7 @@ const CAMERA_MAX_SENSITIVITY := 2.5
 
 static var _camera_sensitivity := -1.0
 static var _wet_road := -1
+static var _manual_gear := -1
 
 
 static func is_wet_road() -> bool:
@@ -67,3 +68,18 @@ static func _read(section: String, key: String, fallback: float) -> float:
 	if config.load(AudioSettings.CONFIG_PATH) != OK:
 		return fallback
 	return float(config.get_value(section, key, fallback))
+
+
+## Gearbox: automatic by default; manual only if chosen in settings.
+static func is_manual_gear() -> bool:
+	if _manual_gear < 0:
+		_manual_gear = 1 if _read("gearbox", "manual", 0.0) > 0.5 else 0
+	return _manual_gear == 1
+
+
+static func set_manual_gear(manual: bool) -> void:
+	_manual_gear = 1 if manual else 0
+	var config := ConfigFile.new()
+	config.load(AudioSettings.CONFIG_PATH)
+	config.set_value("gearbox", "manual", 1.0 if manual else 0.0)
+	config.save(AudioSettings.CONFIG_PATH)
