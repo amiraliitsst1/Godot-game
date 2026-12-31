@@ -413,7 +413,13 @@ func _separate_traffic() -> void:
 			rear.speed = minf(rear.speed, front.speed)
 
 
-## Oriented box collision test on the road plane (XZ).
+## Corner radius of every car body. Cars are rounded rectangles, not sharp
+## boxes: a sharp corner would register a hit while the real, tapered
+## corner still shows a visible gap.
+const BODY_CORNER_RADIUS := 0.32
+
+
+## Oriented rounded-box collision test on the road plane (XZ).
 ## Returns [hit: bool, normal: Vector2 (from box B to box A), depth: float].
 func _obb_overlap(center_a: Vector2, yaw_a: float, half_a: Vector2, center_b: Vector2, yaw_b: float, half_b: Vector2) -> Array:
 	var right_a := Vector2(cos(yaw_a), -sin(yaw_a))
@@ -421,12 +427,15 @@ func _obb_overlap(center_a: Vector2, yaw_a: float, half_a: Vector2, center_b: Ve
 	var right_b := Vector2(cos(yaw_b), -sin(yaw_b))
 	var fwd_b := Vector2(-sin(yaw_b), -cos(yaw_b))
 	var delta := center_a - center_b
+	# Each body is its core box grown by the corner radius on every side.
+	var core_a := (half_a - Vector2.ONE * BODY_CORNER_RADIUS).max(Vector2.ZERO)
+	var core_b := (half_b - Vector2.ONE * BODY_CORNER_RADIUS).max(Vector2.ZERO)
 	var axes: Array[Vector2] = [right_a, fwd_a, right_b, fwd_b]
 	var min_overlap := INF
 	var best_axis := Vector2.ZERO
 	for axis in axes:
-		var radius_a := half_a.x * absf(right_a.dot(axis)) + half_a.y * absf(fwd_a.dot(axis))
-		var radius_b := half_b.x * absf(right_b.dot(axis)) + half_b.y * absf(fwd_b.dot(axis))
+		var radius_a := core_a.x * absf(right_a.dot(axis)) + core_a.y * absf(fwd_a.dot(axis)) + BODY_CORNER_RADIUS
+		var radius_b := core_b.x * absf(right_b.dot(axis)) + core_b.y * absf(fwd_b.dot(axis)) + BODY_CORNER_RADIUS
 		var distance := absf(delta.dot(axis))
 		var overlap := radius_a + radius_b - distance
 		if overlap <= 0.0:

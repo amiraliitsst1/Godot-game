@@ -80,8 +80,9 @@ const RIM_PARTS: Dictionary = {
 }
 const UPGRADES: Array[String] = ["engine", "accel", "handling", "brakes", "stability"]
 const MAX_LEVEL := 3
-## Half size of the Dena Plus collision box (width, length) in metres.
-const DENA_HALF_SIZE := Vector2(0.92, 2.2)
+## Half size of the Dena Plus body (width, length) in metres, mirrors
+## excluded, so collision starts when the bodies actually touch.
+const DENA_HALF_SIZE := Vector2(0.90, 2.18)
 
 
 static func index_of(id: String) -> int:

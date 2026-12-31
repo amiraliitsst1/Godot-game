@@ -24,15 +24,15 @@ const MODEL_IDS: Array[String] = ["132", "206h", "405slx", "L90", "saipa nasim",
 ## Measured from the imported mesh bounds of each FBX (the Paykan and the
 ## Nissan use the dimensions of the real cars).
 const MODEL_SPECS := {
-	"132": {"half_width": 0.86, "half_length": 1.93, "mass": 1050.0},
-	"206h": {"half_width": 0.95, "half_length": 1.90, "mass": 1100.0},
-	"405slx": {"half_width": 0.93, "half_length": 2.22, "mass": 1150.0},
-	"L90": {"half_width": 0.91, "half_length": 2.09, "mass": 1250.0},
-	"saipa nasim": {"half_width": 0.85, "half_length": 1.78, "mass": 950.0},
-	"zamyad": {"half_width": 0.96, "half_length": 2.32, "mass": 1650.0},
-	"dena": {"half_width": 0.92, "half_length": 2.20, "mass": 1300.0},
-	"nissan": {"half_width": 0.96, "half_length": 2.32, "mass": 1650.0},
-	"police": {"half_width": 0.93, "half_length": 2.25, "mass": 1250.0},
+	"132": {"half_width": 0.81, "half_length": 1.91, "mass": 1050.0},
+	"206h": {"half_width": 0.84, "half_length": 1.88, "mass": 1100.0},
+	"405slx": {"half_width": 0.87, "half_length": 2.2, "mass": 1150.0},
+	"L90": {"half_width": 0.88, "half_length": 2.07, "mass": 1250.0},
+	"saipa nasim": {"half_width": 0.81, "half_length": 1.76, "mass": 950.0},
+	"zamyad": {"half_width": 0.88, "half_length": 2.3, "mass": 1650.0},
+	"dena": {"half_width": 0.9, "half_length": 2.18, "mass": 1300.0},
+	"nissan": {"half_width": 0.88, "half_length": 2.3, "mass": 1650.0},
+	"police": {"half_width": 0.87, "half_length": 2.23, "mass": 1250.0},
 }
 
 enum Driver { CALM, NORMAL, AGGRESSIVE }

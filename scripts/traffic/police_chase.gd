@@ -343,9 +343,26 @@ func _collide_with_player(unit: TrafficCar, index: int, side_speed: float) -> vo
 	if overlap_x <= 0.0 or overlap_z <= 0.0:
 		return
 
-	# Separate along the shallower axis, sharing the push between the cars.
+	# Bodies are rounded rectangles: when only the corners meet, the hit
+	# starts when the rounded corners touch, not when the sharp box
+	# corners would overlap with a visible gap between the cars.
+	var corner := 0.64 # both cars' corner radii together
 	var normal := Vector2.ZERO
-	if overlap_x < overlap_z:
+	if overlap_x < corner and overlap_z < corner:
+		var core := Vector2(absf(dx) - (half_x - corner), absf(dz) - (half_z - corner))
+		var distance := core.length()
+		if distance >= corner:
+			return
+		var sign := Vector2(1.0 if dx >= 0.0 else -1.0, 1.0 if dz >= 0.0 else -1.0)
+		normal = (core / maxf(distance, 0.001)) * sign
+		var depth := corner - distance
+		_player.global_position.x += normal.x * depth * 0.45
+		_player.global_position.z += normal.y * depth * 0.45
+		_player.clamp_to_road()
+		unit.position.x = clampf(unit.position.x - normal.x * depth * 0.55, -7.4, 7.4)
+		unit.position.z -= normal.y * depth * 0.55
+	elif overlap_x < overlap_z:
+		# Separate along the shallower axis, sharing the push.
 		var sign_x := 1.0 if dx >= 0.0 else -1.0
 		normal = Vector2(sign_x, 0.0)
 		_player.global_position.x += sign_x * overlap_x * 0.45
@@ -390,6 +407,10 @@ func _separate_from_traffic(unit: TrafficCar) -> void:
 		var overlap_z := half_z - absf(dz)
 		if overlap_x <= 0.0 or overlap_z <= 0.0:
 			continue
+		if overlap_x < 0.64 and overlap_z < 0.64:
+			var core := Vector2(absf(dx) - (half_x - 0.64), absf(dz) - (half_z - 0.64))
+			if core.length() >= 0.64:
+				continue # rounded corners have not touched yet
 		if overlap_x < overlap_z:
 			var sign_x := 1.0 if dx >= 0.0 else -1.0
 			unit.position.x = clampf(car.position.x + sign_x * half_x, -7.4, 7.4)
