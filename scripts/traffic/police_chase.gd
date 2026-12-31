@@ -40,7 +40,7 @@ const BUST_RANGE := 13.0
 const BUST_TIME := 2.6
 ## Fastest a unit will drive (m/s, about 260 km/h).
 const UNIT_TOP_SPEED := 72.0
-const UNIT_ACCEL := 7.5
+const UNIT_ACCEL := 10.0
 const UNIT_BRAKE := 13.0
 ## Lane offsets the units aim for around the player, so they spread out.
 const UNIT_OFFSETS := [-2.6, 2.6, 0.0]
@@ -259,7 +259,7 @@ func _dispatch() -> void:
 		unit.setup(TrafficManager.POLICE_MODEL, TrafficMaterials.WHITE_PAINT)
 		var lane_x := clampf(_player.global_position.x + float(UNIT_OFFSETS[_units.size()]),
 				_min_x(), 6.5)
-		var behind := 48.0 + 14.0 * _units.size()
+		var behind := 38.0 + 14.0 * _units.size()
 		unit.place(0, lane_x, _player.global_position.z + behind, -1,
 				maxf(_player.get_forward_speed(), 20.0))
 		_units.append(unit)
@@ -298,7 +298,7 @@ func _drive_units(delta: float) -> void:
 		# back. Strong catch-up from far, gentle up close, so a fast clean
 		# driver can shake them and a slow one gets caught.
 		var desired_behind: float = [0.0, 8.0, 13.0][i]
-		var target_speed := player_speed + clampf((behind - desired_behind) * 0.22, -4.0, 7.0)
+		var target_speed := player_speed + clampf((behind - desired_behind) * 0.3, -4.0, 10.0)
 		target_speed = clampf(target_speed, 0.0, UNIT_TOP_SPEED)
 
 		# Aim for the player's lane, spread by the unit offset, and dodge

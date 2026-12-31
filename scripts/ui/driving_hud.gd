@@ -96,7 +96,7 @@ func _draw_wanted(center: Vector2) -> void:
 		draw_rect(bar, meter_color)
 	elif _police.nearest_behind < 120.0:
 		var where := "کنارت" if absf(_police.nearest_behind) < 6.0 else "%s متر پشت سرت" % Fa.num(int(maxf(_police.nearest_behind, 0.0)))
-		_text(center + Vector2(0.0, 34.0), "پلیس %s 🚔" % where, 17, Color(1.0, 0.55, 0.45))
+		_text(center + Vector2(0.0, 34.0), "پلیس %s" % where, 17, Color(1.0, 0.55, 0.45))
 
 
 func _draw_star(center: Vector2, radius: float, color: Color) -> void:
