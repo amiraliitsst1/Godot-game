@@ -50,24 +50,33 @@ extends Node3D
 ## counter-steer in traffic answers at once without feeling twitchy.
 @export var steer_rate: float = 7.5
 @export var steer_return_rate: float = 11.0
+## How fast the steering crosses to the opposite lock when the driver
+## changes their mind mid lane-change. Much faster than building steering
+## from centre, so counter-steering arrests the move into the next lane
+## and brings the car back instead of letting momentum carry it over.
+@export var counter_steer_rate: float = 22.0
 ## Speed scrubbed off by hard cornering: deceleration grows with the square
 ## of the sideways acceleration, so clean lines keep their speed and
 ## constant full-lock weaving slowly bleeds it away.
 @export var cornering_scrub: float = 0.0035
 ## Time the body needs to start turning, at low and high speed (seconds).
 @export var yaw_response_low: float = 0.05
-@export var yaw_response_high: float = 0.07
+@export var yaw_response_high: float = 0.09
 ## Total tyre grip on a dry road (m/s^2). Braking and cornering share it.
 @export var tyre_grip: float = 40.0
-## How stiffly the tyres remove sideways slip (per second).
-@export var lateral_grip: float = 30.0
+## How stiffly the tyres remove sideways slip (per second). Kept soft so
+## the car glides between lanes with momentum, like the reference video;
+## counter-steering temporarily stiffens it (see player_car.gd).
+@export var lateral_grip: float = 17.0
 ## Largest slide angle in degrees, so a slide is always catchable.
 @export var max_slip_angle: float = 7.0
 ## Sideways speed (m/s) reached while a steering button is held. It limits the
 ## heading angle, so lane changes feel the same at any speed and never spin.
 @export var max_side_speed: float = 13.0
 ## How quickly the car straightens along the road when steering is released.
-@export var straighten_rate: float = 22.0
+## Gentle, so releasing the steering settles the car smoothly in its lane
+## instead of snapping it straight.
+@export var straighten_rate: float = 10.0
 ## Largest slide angle while drifting (long hard turn), in degrees.
 @export var drift_slip_angle: float = 7.0
 ## Below this speed (m/s) hard turns do not start a drift.
@@ -130,6 +139,9 @@ var _slide: float = 0.0
 ## Seconds the steering has been held, so a quick lane change stays clean
 ## while a long hard turn eases into a light drift.
 var _steer_hold: float = 0.0
+## True while steering against the sideways motion: the driver has changed
+## their mind and wants back into their own lane.
+var _counter_steering := false
 ## Pedal travel before the smoothing curve, -1..1.
 var _throttle_raw: float = 0.0
 var _brake_raw: float = 0.0

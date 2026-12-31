@@ -42,6 +42,7 @@ func apply_car(id: String, upgrades: Dictionary) -> void:
 	lateral_grip *= handling * (1.0 + 0.06 * stability) / weight
 	steer_rate *= handling / weight
 	steer_return_rate *= handling / weight
+	counter_steer_rate *= handling / weight
 	straighten_rate *= handling / weight
 	yaw_response_low = yaw_response_low * weight / handling
 	yaw_response_high = yaw_response_high * weight / handling
@@ -111,6 +112,10 @@ func _simulate(delta: float) -> void:
 		slide_target = 0.5 * clampf((_steer_hold - 1.25) / 0.8, 0.0, 1.0) * speed_share
 	_slide = move_toward(_slide, slide_target, 1.5 * delta)
 
+	# Steering against the sideways motion means the driver changed their
+	# mind mid lane-change: answer much faster until the sideways motion
+	# is arrested and the car is heading back to its own lane.
+	_counter_steering = steer_input * _velocity.x < -1.0 and _forward_speed > 3.0
 	_update_steering(steer_input, delta)
 	_update_yaw(grip, delta)
 	var turn := _crash_turn * (1.0 - exp(-6.0 * delta))
@@ -135,6 +140,10 @@ func _simulate(delta: float) -> void:
 	# light slide while brake + steer can still reach a full drift.
 	var drift_grip := clampf(_drift * 2.6, 0.0, 1.0)
 	var stiffness := lateral_grip * lerpf(1.0, 0.1, drift_grip) * lerpf(1.0, 1.0 - slide_grip_loss, _slide)
+	if _counter_steering:
+		# Counter-steering bites hard: the tyres kill the sideways slide
+		# quickly instead of letting the car glide on into the next lane.
+		stiffness *= 2.4
 	var correction := v_lateral * (1.0 - exp(-stiffness * delta))
 	v_lateral -= clampf(correction, -side_grip * delta, side_grip * delta)
 	# While drifting, the rear keeps stepping outward in the turn.
@@ -189,6 +198,7 @@ func set_controls_enabled(enabled: bool) -> void:
 		_drift = 0.0
 		_slide = 0.0
 		_steer_hold = 0.0
+		_counter_steering = false
 		_throttle_raw = 0.0
 		_brake_raw = 0.0
 		_throttle = 0.0
@@ -309,7 +319,11 @@ func _steer_limit(speed: float) -> float:
 
 func _update_steering(steer_input: float, delta: float) -> void:
 	var rate := steer_rate
-	if absf(steer_input) < 0.01 or steer_input * _steer_input < 0.0:
+	if steer_input * _steer_input < 0.0:
+		# Crossing to opposite lock: fast, so a change of mind is answered
+		# at once rather than after the steering has unwound slowly.
+		rate = counter_steer_rate
+	elif absf(steer_input) < 0.01:
 		rate = steer_return_rate
 	_steer_input = move_toward(_steer_input, steer_input, rate * delta)
 	# Mostly an S-curve, blended with a little straight-line input: the front
@@ -326,6 +340,9 @@ func _update_yaw(grip: float, delta: float) -> void:
 	var speed := absf(_forward_speed)
 	var target := -_forward_speed * tan(_steer) / wheel_base
 	var response := lerpf(yaw_response_low, yaw_response_high, clampf(speed / 60.0, 0.0, 1.0))
+	if _counter_steering:
+		# The body starts turning back with almost no delay.
+		response *= 0.45
 	response /= _surface_factor()
 	if speed > 1.0:
 		var limit := grip * 0.97 / speed
