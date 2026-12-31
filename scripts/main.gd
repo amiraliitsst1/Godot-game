@@ -396,6 +396,9 @@ func _on_direction_selected(mode: int, weather: int = GraphicsDirector.DAY) -> v
 	_player.reset_driver_controls()
 	_player.set_lights(weather != GraphicsDirector.DAY)
 	_graphics.set_headlights(_player.lights_on)
+	var night_strength: float = [0.0, 0.55, 1.0, 0.8][weather]
+	_roadside.set_night_lights(night_strength)
+	TrafficCar.night_lights = weather != GraphicsDirector.DAY
 	_refresh_car_buttons()
 	GameSettings.set_wet_road(weather == GraphicsDirector.RAIN)
 	_apply_road_surface()

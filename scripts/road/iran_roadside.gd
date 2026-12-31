@@ -16,6 +16,9 @@ var _player: PlayerCar
 var _recycled: Array[Node3D] = []
 var _lines: Node3D
 var _centre_line: MeshInstance3D
+var _lamp_heads: Array[MeshInstance3D] = []
+var _lamp_lights: Array[OmniLight3D] = []
+var _night_strength := 0.0
 
 
 func setup(player: PlayerCar) -> void:
@@ -34,6 +37,17 @@ func _ready() -> void:
 	_build_places()
 
 
+## Street lights for sunset, night and rain: glowing heads everywhere,
+## but only the six nearest lamps carry a real light, so phones stay fast.
+func set_night_lights(strength: float) -> void:
+	_night_strength = clampf(strength, 0.0, 1.0)
+	for head in _lamp_heads:
+		head.visible = _night_strength > 0.0
+	for light in _lamp_lights:
+		light.visible = _night_strength > 0.0
+		light.light_energy = 2.6 * _night_strength
+
+
 func _process(_delta: float) -> void:
 	if _player == null:
 		return
@@ -46,6 +60,14 @@ func _process(_delta: float) -> void:
 			node.position.z += PERIOD
 	# Solid lines look the same wherever they are, so they just follow.
 	_lines.position.z = player_z
+	if _night_strength > 0.0:
+		# Snap the pooled lights to the nearest lamp stations (every 40 m).
+		var station := roundf((player_z + 20.0) / 40.0) * 40.0 - 20.0
+		var index := 0
+		for offset in [40.0, 0.0, -40.0]:
+			for side in [-1.0, 1.0]:
+				_lamp_lights[index].position = Vector3(side * 7.75, 8.3, station + offset)
+				index += 1
 
 
 ## z is the distance down the road from the start of a period.
@@ -92,13 +114,41 @@ func _build_furniture() -> void:
 			var x: float = side * 9.6
 			mesh.cylinder(Vector3(x, 0, z), 0.14, 8.6, pole, 6, 0.08)
 			mesh.box(Vector3(x - side * 0.9, 8.55, z), Vector3(1.9, 0.09, 0.09), pole)
-			mesh.box(Vector3(x - side * 1.85, 8.48, z), Vector3(0.6, 0.14, 0.28), Color(1.0, 0.93, 0.7))
+			mesh.box(Vector3(x - side * 1.85, 8.48, z), Vector3(0.6, 0.14, 0.28), Color(0.55, 0.55, 0.52))
 	var chunk := mesh.instance(360.0)
+	var heads := IranMesh.new()
+	for i in 3:
+		var z := -20.0 - i * 40.0
+		for side in [-1.0, 1.0]:
+			heads.box(Vector3(side * 7.75, 8.40, z), Vector3(0.55, 0.06, 0.24), Color(1.0, 0.82, 0.45))
+	var head_chunk := heads.instance(360.0)
+	var head_material := StandardMaterial3D.new()
+	head_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	head_material.albedo_color = Color(1.0, 0.82, 0.45)
+	head_material.emission_enabled = true
+	head_material.emission = Color(1.0, 0.75, 0.38)
+	head_material.emission_energy_multiplier = 3.0
+	head_chunk.material_override = head_material
 	for i in int(PERIOD / CHUNK):
 		var node := Node3D.new()
 		node.add_child(chunk.duplicate())
+		var head := head_chunk.duplicate() as MeshInstance3D
+		head.visible = false
+		node.add_child(head)
+		_lamp_heads.append(head)
 		_place(node, 0.0, i * CHUNK - CHUNK, CHUNK)
 	chunk.free()
+	head_chunk.free()
+	for i in 6:
+		var light := OmniLight3D.new()
+		light.light_color = Color(1.0, 0.78, 0.45)
+		light.light_energy = 0.0
+		light.omni_range = 30.0
+		light.omni_attenuation = 1.4
+		light.shadow_enabled = false
+		light.visible = false
+		add_child(light)
+		_lamp_lights.append(light)
 
 
 func _build_signs() -> void:

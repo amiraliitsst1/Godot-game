@@ -82,8 +82,9 @@ func _ready() -> void:
 		lamp.rotation_degrees = Vector3(-4.0, 180.0, 0.0)
 		lamp.light_color = Color(1.0, 0.94, 0.8)
 		lamp.light_energy = 0.0
-		lamp.spot_range = 55.0
-		lamp.spot_angle = 24.0
+		lamp.spot_range = 72.0
+		lamp.spot_angle = 27.0
+		lamp.spot_attenuation = 1.25
 		lamp.shadow_enabled = false
 		_player.add_child(lamp)
 		_headlights.append(lamp)

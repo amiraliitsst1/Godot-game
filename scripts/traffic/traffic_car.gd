@@ -143,6 +143,9 @@ var _clear_keys: PackedStringArray = PackedStringArray()
 var _applied_color := Color(-1.0, -1.0, -1.0)
 var _applied_model := ""
 var _lamps: Array[MeshInstance3D] = []
+var _night_lamps: Array[MeshInstance3D] = []
+## Set by the weather: head and tail lamps lit at sunset, night and rain.
+static var night_lights := false
 var _blink := 0.0
 
 static var _lamp_mesh: BoxMesh = null
@@ -278,6 +281,7 @@ func _place_lamps() -> void:
 		var side := -1.0 if i % 2 == 0 else 1.0
 		var end := -1.0 if i < 2 else 1.0
 		_lamps[i].position = Vector3(side * (half_width - 0.14), 0.72, end * (half_length - 0.02))
+	_place_night_lamps()
 
 
 ## Puts the car in a lane at a Z position with a direction and a speed.
@@ -405,7 +409,38 @@ func drive(delta: float, wanted_accel: float) -> void:
 	_update_lamps(delta)
 
 
+## Head lamps (warm white, front -Z) and tail lamps (red) for the night.
+func _place_night_lamps() -> void:
+	while _night_lamps.size() < 4:
+		var lamp := MeshInstance3D.new()
+		var mesh := BoxMesh.new()
+		mesh.size = Vector3(0.30, 0.11, 0.04)
+		var material := StandardMaterial3D.new()
+		material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		material.emission_enabled = true
+		material.emission_energy_multiplier = 2.4
+		mesh.material = material
+		lamp.mesh = mesh
+		lamp.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		lamp.visibility_range_end = 220.0
+		add_child(lamp)
+		_night_lamps.append(lamp)
+	for i in 4:
+		var side := -1.0 if i % 2 == 0 else 1.0
+		var front := i < 2
+		var lamp := _night_lamps[i]
+		lamp.position = Vector3(side * (half_width - 0.27), 0.74 if front else 0.78,
+				(-half_length + 0.06) if front else (half_length - 0.06))
+		var color := Color(1.0, 0.94, 0.78) if front else Color(1.0, 0.10, 0.08)
+		var material := (lamp.mesh as BoxMesh).material as StandardMaterial3D
+		material.albedo_color = color
+		material.emission = color
+		lamp.visible = night_lights
+
+
 func _update_lamps(delta: float) -> void:
+	for lamp in _night_lamps:
+		lamp.visible = night_lights
 	var hazard := stun_time > 0.0
 	var side := 0.0
 	# World +X is the car's right side when it drives toward -Z.
