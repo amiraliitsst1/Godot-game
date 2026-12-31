@@ -32,7 +32,7 @@ const MODEL_SPECS := {
 	"zamyad": {"half_width": 0.96, "half_length": 2.32, "mass": 1650.0},
 	"dena": {"half_width": 0.92, "half_length": 2.20, "mass": 1300.0},
 	"nissan": {"half_width": 0.96, "half_length": 2.32, "mass": 1650.0},
-	"police": {"half_width": 0.91, "half_length": 2.09, "mass": 1250.0},
+	"police": {"half_width": 0.93, "half_length": 2.22, "mass": 1250.0},
 }
 
 enum Driver { CALM, NORMAL, AGGRESSIVE }
