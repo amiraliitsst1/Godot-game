@@ -82,9 +82,16 @@ static func _gltf_state(path: String) -> GLTFState:
 
 
 static func _embedded_bytes(path: String) -> PackedByteArray:
-	var text_path := path + ".txt"
-	if not FileAccess.file_exists(text_path):
+	var encoded := ""
+	if FileAccess.file_exists(path + ".txt"):
+		encoded = FileAccess.get_file_as_string(path + ".txt")
+	else:
+		# Very large models are split into .txt.1, .txt.2, ... parts.
+		var part := 1
+		while FileAccess.file_exists(path + ".txt." + str(part)):
+			encoded += FileAccess.get_file_as_string(path + ".txt." + str(part))
+			part += 1
+	if encoded.is_empty():
 		return PackedByteArray()
-	var encoded := FileAccess.get_file_as_string(text_path)
 	encoded = encoded.replace("\n", "").replace("\r", "").replace(" ", "")
 	return Marshalls.base64_to_raw(encoded)
