@@ -3,7 +3,7 @@ extends CanvasLayer
 ## Shown after PLAY. The player must choose the traffic direction before the
 ## game starts. Right-to-left layout.
 
-signal direction_selected(mode: int)
+signal direction_selected(mode: int, weather: int)
 signal settings_requested
 signal back_requested
 
@@ -14,6 +14,8 @@ var _root: Control
 var _one_way_button: Button
 var _two_way_button: Button
 var _selected := false
+var _weather := 0
+var _weather_buttons: Array[Button] = []
 
 
 func _ready() -> void:
@@ -56,6 +58,19 @@ func _build() -> void:
 	_one_way_button.pressed.connect(_select.bind(ONE_WAY))
 	_two_way_button.pressed.connect(_select.bind(TWO_WAY))
 
+	column.add_child(UiTheme.label("هوا و زمان", 20, UiTheme.WARM))
+	var weather_row := HBoxContainer.new()
+	weather_row.layout_direction = Control.LAYOUT_DIRECTION_RTL
+	weather_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	weather_row.add_theme_constant_override("separation", 16)
+	column.add_child(weather_row)
+	for i in GraphicsDirector.WEATHER_NAMES.size():
+		var weather_button := UiTheme.button("Weather%d" % i, GraphicsDirector.WEATHER_NAMES[i], "dark", Vector2(150, 64))
+		weather_button.pressed.connect(_select_weather.bind(i))
+		weather_row.add_child(weather_button)
+		_weather_buttons.append(weather_button)
+	_refresh_weather_buttons()
+
 	var row := HBoxContainer.new()
 	row.layout_direction = Control.LAYOUT_DIRECTION_RTL
 	row.add_theme_constant_override("separation", 30)
@@ -88,4 +103,14 @@ func _select(mode: int) -> void:
 	_selected = true
 	_one_way_button.disabled = true
 	_two_way_button.disabled = true
-	direction_selected.emit(mode)
+	direction_selected.emit(mode, _weather)
+
+
+func _select_weather(weather: int) -> void:
+	_weather = weather
+	_refresh_weather_buttons()
+
+
+func _refresh_weather_buttons() -> void:
+	for i in _weather_buttons.size():
+		_weather_buttons[i].modulate = Color(1.25, 1.1, 0.75) if i == _weather else Color(0.72, 0.72, 0.78)

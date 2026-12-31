@@ -10,6 +10,12 @@ const ASPHALT := preload("res://assets/textures/road/road_asphalt.png")
 const CAR_LAYER := 2
 ## Direction towards the sun in HIGH: ahead and to the left, low enough to see.
 const LOW_SUN := Vector3(-0.46, 0.34, -0.82)
+## Weather / time of day chosen before the run.
+const DAY := 0
+const SUNSET := 1
+const NIGHT := 2
+const RAIN := 3
+const WEATHER_NAMES: Array[String] = ["روز", "غروب", "شب", "بارون"]
 
 var _player: PlayerCar
 var _camera: Camera3D
@@ -24,6 +30,10 @@ var _screen: MeshInstance3D
 var _screen_material: ShaderMaterial
 var _sun_basis: Basis
 var _quality := GraphicsSettings.MEDIUM
+var _weather := DAY
+var _rain: CPUParticles3D
+var _rain_audio: AudioStreamPlayer
+var _headlights: Array[SpotLight3D] = []
 
 static var _road_normal: Texture2D
 static var _road_height: Texture2D
@@ -56,6 +66,25 @@ func _ready() -> void:
 	add_child(_tyres)
 	_dust = _dust_emitter()
 	add_child(_dust)
+	_rain = _rain_emitter()
+	add_child(_rain)
+	_rain_audio = AudioStreamPlayer.new()
+	_rain_audio.name = "RainAudio"
+	_rain_audio.stream = _make_rain_stream()
+	_rain_audio.volume_db = -80.0
+	add_child(_rain_audio)
+	for side in [-0.62, 0.62]:
+		var lamp := SpotLight3D.new()
+		lamp.name = "Headlight"
+		lamp.position = Vector3(side, 0.72, -2.05)
+		lamp.rotation_degrees = Vector3(-4.0, 180.0, 0.0)
+		lamp.light_color = Color(1.0, 0.94, 0.8)
+		lamp.light_energy = 0.0
+		lamp.spot_range = 55.0
+		lamp.spot_angle = 24.0
+		lamp.shadow_enabled = false
+		_player.add_child(lamp)
+		_headlights.append(lamp)
 
 	_screen_material = ShaderMaterial.new()
 	_screen_material.shader = SCREEN_SHADER
@@ -116,6 +145,7 @@ func apply(quality: int) -> void:
 	_apply_paint()
 	_apply_probe()
 	_screen.visible = not low
+	_apply_weather()
 	_screen_material.set_shader_parameter("rays", 0.0)
 	_screen_material.set_shader_parameter("blur", 0.0)
 
@@ -124,6 +154,11 @@ func _process(_delta: float) -> void:
 	var at := _player.global_position
 	_scenery.follow(at.z, _camera.global_position.z)
 	_dust.global_position = Vector3(0.0, 0.7, at.z - 28.0)
+	if _rain != null and _rain.emitting:
+		_rain.global_position = Vector3(at.x, 14.0, at.z - 18.0)
+	if _rain_audio != null and _rain_audio.playing:
+		var speed_share := clampf(_player.get_forward_speed() / 45.0, 0.0, 1.0)
+		_rain_audio.volume_db = linear_to_db(maxf((0.10 + 0.16 * speed_share) * AudioSettings.get_effects_gain(), 0.0001))
 	if _probe != null:
 		_probe.global_position = Vector3(at.x, 2.0, at.z)
 	if not _screen.visible:
@@ -137,7 +172,7 @@ func _process(_delta: float) -> void:
 	var rays := 0.0
 	if not _camera.is_position_behind(sun_point):
 		_screen_material.set_shader_parameter("sun_uv", _camera.unproject_position(sun_point) / size)
-		rays = (0.55 if _quality == GraphicsSettings.HIGH else 0.0) * clampf((-_camera.global_basis.z).dot(_sun.global_basis.z) * 2.0 - 0.6, 0.0, 1.0)
+		rays = (0.55 if _quality == GraphicsSettings.HIGH and _weather <= SUNSET else 0.0) * clampf((-_camera.global_basis.z).dot(_sun.global_basis.z) * 2.0 - 0.6, 0.0, 1.0)
 	_screen_material.set_shader_parameter("rays", rays)
 
 
@@ -302,3 +337,124 @@ func _dust_emitter() -> CPUParticles3D:
 	fade.add_point(0.5, Color(1, 1, 1, 1))
 	dust.color_ramp = fade
 	return dust
+
+
+## Switches the whole scene between day, sunset, night and rain: sky,
+## sun, ambient light, fog, headlights and falling rain.
+func set_weather(weather: int) -> void:
+	_weather = clampi(weather, DAY, RAIN)
+	_apply_weather()
+
+
+func _apply_weather() -> void:
+	if _sun == null or _environment == null:
+		return
+	var sky := _environment.sky.sky_material as ProceduralSkyMaterial if _environment.sky != null else null
+	# [sky top, sky horizon, ground, sun colour, sun energy, ambient colour,
+	#  ambient energy, fog colour, fog begin, fog end, headlight energy]
+	var presets := {
+		DAY: [Color(0.24, 0.48, 0.84), Color(0.7, 0.8, 0.9), Color(0.58, 0.52, 0.4),
+			Color.WHITE, 1.15, Color(0.68, 0.74, 0.84), 0.9,
+			Color(0.72, 0.8, 0.9), 130.0, 370.0, 0.0],
+		SUNSET: [Color(0.16, 0.22, 0.48), Color(0.98, 0.52, 0.26), Color(0.36, 0.24, 0.18),
+			Color(1.0, 0.55, 0.3), 1.25, Color(0.55, 0.4, 0.42), 0.75,
+			Color(0.85, 0.55, 0.42), 110.0, 340.0, 1.6],
+		NIGHT: [Color(0.012, 0.02, 0.05), Color(0.05, 0.08, 0.16), Color(0.02, 0.02, 0.03),
+			Color(0.55, 0.65, 0.9), 0.22, Color(0.25, 0.32, 0.5), 0.55,
+			Color(0.04, 0.06, 0.11), 60.0, 260.0, 5.0],
+		RAIN: [Color(0.22, 0.27, 0.34), Color(0.45, 0.5, 0.56), Color(0.3, 0.3, 0.28),
+			Color(0.8, 0.85, 0.92), 0.55, Color(0.5, 0.55, 0.62), 0.8,
+			Color(0.5, 0.55, 0.62), 55.0, 240.0, 3.2],
+	}
+	var preset: Array = presets[_weather]
+	if sky != null:
+		sky.sky_top_color = preset[0]
+		sky.sky_horizon_color = preset[1]
+		sky.ground_bottom_color = preset[2]
+		sky.ground_horizon_color = preset[1]
+		sky.sun_angle_max = 1.0 if _weather == NIGHT else 30.0
+	if _weather == SUNSET:
+		_sun.basis = Basis.looking_at(-Vector3(-0.35, 0.10, -0.93).normalized(), Vector3.UP)
+	elif _weather == DAY and _quality != GraphicsSettings.HIGH:
+		_sun.basis = _sun_basis
+	_sun.light_color = preset[3]
+	_sun.light_energy = float(preset[4])
+	_sun.shadow_enabled = _weather != RAIN
+	_environment.ambient_light_color = preset[5]
+	_environment.ambient_light_energy = float(preset[6])
+	_environment.fog_light_color = preset[7]
+	_environment.fog_depth_begin = float(preset[8])
+	_environment.fog_depth_end = float(preset[9])
+	for lamp in _headlights:
+		lamp.light_energy = float(preset[10])
+	if _rain != null:
+		_rain.emitting = _weather == RAIN
+		_rain.visible = _weather == RAIN
+	if _rain_audio != null:
+		if _weather == RAIN and not _rain_audio.playing:
+			_rain_audio.play()
+		elif _weather != RAIN and _rain_audio.playing:
+			_rain_audio.stop()
+	if _dust != null:
+		_dust.emitting = _weather == DAY and _quality != GraphicsSettings.LOW
+		_dust.visible = _dust.emitting
+
+
+## Rain streaks falling around the car.
+func _rain_emitter() -> CPUParticles3D:
+	var rain := CPUParticles3D.new()
+	rain.name = "Rain"
+	rain.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var streak := QuadMesh.new()
+	streak.size = Vector2(0.012, 0.55)
+	var material := StandardMaterial3D.new()
+	material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	material.albedo_color = Color(0.75, 0.85, 1.0, 0.45)
+	material.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
+	streak.material = material
+	rain.mesh = streak
+	rain.amount = 900
+	rain.lifetime = 0.9
+	rain.preprocess = 0.9
+	rain.local_coords = false
+	rain.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
+	rain.emission_box_extents = Vector3(26.0, 1.0, 42.0)
+	rain.direction = Vector3(0.12, -1.0, 0.05)
+	rain.spread = 3.0
+	rain.gravity = Vector3.ZERO
+	rain.initial_velocity_min = 26.0
+	rain.initial_velocity_max = 34.0
+	rain.emitting = false
+	rain.visible = false
+	return rain
+
+
+## A seamless filtered-noise rain loop made in code.
+static func _make_rain_stream() -> AudioStreamWAV:
+	var mix_rate := 22050
+	var frames := mix_rate * 2
+	var data := PackedByteArray()
+	data.resize(frames * 2)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 777
+	var low := 0.0
+	var samples := PackedFloat32Array()
+	samples.resize(frames)
+	for i in frames:
+		low = lerpf(low, rng.randf_range(-1.0, 1.0), 0.18)
+		samples[i] = low * 0.8
+	var fade := 2048
+	for i in fade:
+		var k := float(i) / float(fade)
+		samples[i] = lerpf(samples[frames - fade + i], samples[i], k)
+	for i in frames:
+		data.encode_s16(i * 2, int(clampf(samples[i], -1.0, 1.0) * 32767.0))
+	var stream := AudioStreamWAV.new()
+	stream.format = AudioStreamWAV.FORMAT_16_BITS
+	stream.mix_rate = mix_rate
+	stream.data = data
+	stream.loop_mode = AudioStreamWAV.LOOP_FORWARD
+	stream.loop_begin = 0
+	stream.loop_end = frames
+	return stream

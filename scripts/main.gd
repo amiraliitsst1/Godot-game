@@ -371,7 +371,7 @@ func _pay_run() -> void:
 	Economy.pay_run(_last_reward)
 
 
-func _on_direction_selected(mode: int) -> void:
+func _on_direction_selected(mode: int, weather: int = GraphicsDirector.DAY) -> void:
 	_menu.close()
 	if mode == TrafficManager.Mode.TWO_WAY:
 		# In two-way traffic the two right lanes move with the player, so the
@@ -379,7 +379,10 @@ func _on_direction_selected(mode: int) -> void:
 		_player.global_position.x = _road.get_lane_center(2)
 	_in_game = true
 	_mode = mode
-	_hud.set_mode_name("دوطرفه" if mode == TrafficManager.Mode.TWO_WAY else "یک‌طرفه")
+	_graphics.set_weather(weather)
+	GameSettings.set_wet_road(weather == GraphicsDirector.RAIN)
+	_apply_road_surface()
+	_hud.set_mode_name(("دوطرفه" if mode == TrafficManager.Mode.TWO_WAY else "یک‌طرفه") + " • " + GraphicsDirector.WEATHER_NAMES[weather])
 	_hud.visible = true
 	_player.set_controls_enabled(true)
 	_traffic.start(mode)
