@@ -46,9 +46,9 @@ static func get_cache(model_id: String) -> Dictionary:
 		var key: String = entry[0]
 		var material: Material = entry[1]
 		var standard := material as StandardMaterial3D
-		var clear := standard != null and standard.transparency != BaseMaterial3D.TRANSPARENCY_DISABLED
-		var buckets := clear_buckets if clear else opaque_buckets
-		var materials := clear_materials if clear else opaque_materials
+		var is_clear := standard != null and standard.transparency != BaseMaterial3D.TRANSPARENCY_DISABLED
+		var buckets := clear_buckets if is_clear else opaque_buckets
+		var materials := clear_materials if is_clear else opaque_materials
 		if not buckets.has(key):
 			buckets[key] = []
 			materials[key] = material
@@ -58,9 +58,9 @@ static func get_cache(model_id: String) -> Dictionary:
 	var opaque := _merge_buckets(opaque_buckets, opaque_materials)
 	result["opaque_mesh"] = opaque[0]
 	result["opaque_keys"] = opaque[1]
-	var clear := _merge_buckets(clear_buckets, clear_materials)
-	result["clear_mesh"] = clear[0]
-	result["clear_keys"] = clear[1]
+	var clear_part := _merge_buckets(clear_buckets, clear_materials)
+	result["clear_mesh"] = clear_part[0]
+	result["clear_keys"] = clear_part[1]
 	instance.free()
 	_cache[model_id] = result
 	return result

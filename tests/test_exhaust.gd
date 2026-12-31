@@ -49,10 +49,10 @@ func _test_engine_audio() -> void:
 	engine.set_exhaust(1)
 	var swapped := engine.get_exhaust() == 1
 	for i in 4:
-		swapped = swapped and players[i].stream == EngineAudio.EXHAUST_STREAMS[1][i] \
+		swapped = swapped and players[i].stream == EngineAudio.exhaust_streams(1)[i] \
 				and players[i].playing
 	swapped = swapped and engine.get_limiter_player().stream \
-			== EngineAudio.STREAM_SPORT_LIMITER
+			== EngineAudio.exhaust_streams(1)[4]
 	_check(swapped, "set_exhaust(1) swaps all streams, layers keep playing")
 	_check(engine.get_layer_ref(0) == 890.0 and engine.get_layer_ref(1) == 4000.0
 			and engine.get_layer_ref(2) == 5400.0 and engine.get_layer_ref(3) == 6890.0,

@@ -19,13 +19,13 @@ static func fmt(text: String) -> String:
 
 ## Whole number with Persian digits and thousands separator: 12500 -> ۱۲٬۵۰۰.
 static func num(value: int) -> String:
-	var sign := "−" if value < 0 else ""
+	var sign_text := "−" if value < 0 else ""
 	var digits_text := str(absi(value))
 	var out := ""
 	while digits_text.length() > 3:
 		out = "٬" + digits_text.substr(digits_text.length() - 3) + out
 		digits_text = digits_text.substr(0, digits_text.length() - 3)
-	return sign + digits(digits_text + out)
+	return sign_text + digits(digits_text + out)
 
 
 ## Decimal number with Persian digits: dec(87.5) -> ۸۷٫۵.

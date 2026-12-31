@@ -124,41 +124,18 @@ var half_length := CarCatalog.DENA_HALF_SIZE.y
 ## How strongly potholes slow and tug the car (lower with stability upgrades).
 var bump_effect := 1.0
 
-var _visuals: CarVisuals
 
-var _velocity: Vector2 = Vector2.ZERO
-var _yaw: float = 0.0
-var _steer: float = 0.0
 ## Smoothed steering input, -1..1.
-var _steer_input: float = 0.0
-var _yaw_rate: float = 0.0
 ## 0 = gripping, 1 = drifting. Changes smoothly.
-var _drift: float = 0.0
 ## Light tail step-out after a long hard turn, 0..1.
-var _slide: float = 0.0
 ## Seconds the steering has been held, so a quick lane change stays clean
 ## while a long hard turn eases into a light drift.
-var _steer_hold: float = 0.0
 ## True while steering against the sideways motion: the driver has changed
 ## their mind and wants back into their own lane.
-var _counter_steering := false
 ## Pedal travel before the smoothing curve, -1..1.
-var _throttle_raw: float = 0.0
-var _brake_raw: float = 0.0
-var _throttle: float = 0.0
-var _brake: float = 0.0
-var _long_accel: float = 0.0
-var _lat_accel: float = 0.0
-var _engine: EngineAudio
-var _last_gear: int = 1
-var _shift_time: float = 0.0
-var _forward_speed: float = 0.0
 ## Heading change from a crash that is still to be applied (radians).
-var _crash_turn: float = 0.0
 ## Time not yet simulated by a fixed physics step (seconds).
-var _step_left: float = 0.0
 ## Indicator state: -1 left, 0 off, +1 right. Hazards blink both sides.
 var indicator_side := 0
 var hazards_on := false
 var lights_on := false
-var _blink_t := 0.0

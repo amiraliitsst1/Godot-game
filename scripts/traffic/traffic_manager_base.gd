@@ -87,19 +87,12 @@ const CRASH_SCRAPE_FACTOR := 0.12
 const CRASH_COOLDOWN := 0.6
 
 var _mode: int = Mode.ONE_WAY
-var _running := false
-var _player: PlayerCar = null
 var _road: RoadManager = null
 var _potholes: PotholeManager = null
 var _rng := RandomNumberGenerator.new()
-var _pool: Array[TrafficCar] = []
-var _inactive: Array[TrafficCar] = []
 var _active: Array[TrafficCar] = []
 ## Stand-in for the player car, so drivers sense it like other vehicles.
 var _proxy := TrafficCar.new()
-var _spawn_timer := 0.0
-var _recolor_timer := 0.0
-var _last_paint := Color(-1.0, -1.0, -1.0)
 
 
 ## Intelligent Driver Model: braking asked for by one vehicle ahead (<= 0).

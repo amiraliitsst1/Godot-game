@@ -1,5 +1,31 @@
 class_name PlayerCar
 extends "res://scripts/car/player_car_base.gd"
+
+## State declared here (was in the base class, where it was unused
+## and drew GDScript warnings); only this class touches it.
+var _visuals: CarVisuals
+var _velocity: Vector2 = Vector2.ZERO
+var _yaw: float = 0.0
+var _steer: float = 0.0
+var _steer_input: float = 0.0
+var _yaw_rate: float = 0.0
+var _drift: float = 0.0
+var _slide: float = 0.0
+var _steer_hold: float = 0.0
+var _counter_steering := false
+var _throttle_raw: float = 0.0
+var _brake_raw: float = 0.0
+var _throttle: float = 0.0
+var _brake: float = 0.0
+var _long_accel: float = 0.0
+var _lat_accel: float = 0.0
+var _engine: EngineAudio
+var _last_gear: int = 1
+var _shift_time: float = 0.0
+var _forward_speed: float = 0.0
+var _crash_turn: float = 0.0
+var _step_left: float = 0.0
+var _blink_t := 0.0
 ## Driving physics for the player car. Settings and state live in player_car_base.gd.
 
 func _ready() -> void:

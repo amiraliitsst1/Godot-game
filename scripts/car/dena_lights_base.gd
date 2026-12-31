@@ -36,22 +36,6 @@ const REAR_HULL: Array[Vector2] = [
 	Vector2(-0.214, 0.008), Vector2(-0.250, -0.060),
 ]
 
-## Geometry is the same every time, so it is worked out once per app run and
-## reused after a restart and in the garage. Materials stay per car.
-static var _mesh_cache: Dictionary = {}  # node name -> [ArrayMesh, keys]
-static var _trim_cache: Dictionary = {}  # mesh name -> [ArrayMesh, surfaces]
-static var _hit_cache: Dictionary = {}  # (u, v, front) -> [point, normal]
-static var _lens_cache: Dictionary = {}  # front -> triangles
-
-var _mats: Dictionary = {}
-var _front_tris: Array = []
-var _rear_tris: Array = []
-var _lights_on := false
-var _brake_on := false
-var _frame: Dictionary = {}
-var _last_normal := Vector3.ZERO
-
-
 class Bucket:
 	var verts := PackedVector3Array()
 	var normals := PackedVector3Array()

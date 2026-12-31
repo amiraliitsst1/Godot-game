@@ -1,5 +1,15 @@
 class_name TrafficManager
 extends "res://scripts/traffic/traffic_manager_base.gd"
+
+## State declared here (was in the base class, where it was unused
+## and drew GDScript warnings); only this class touches it.
+var _running := false
+var _player: PlayerCar = null
+var _pool: Array[TrafficCar] = []
+var _inactive: Array[TrafficCar] = []
+var _spawn_timer := 0.0
+var _recolor_timer := 0.0
+var _last_paint := Color(-1.0, -1.0, -1.0)
 ## Traffic spawning, pooling, collisions and settings. Lane-change and pothole helpers live in traffic_manager_base.gd.
 
 ## Police are removed for now; the model id stays so the dormant chase

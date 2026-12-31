@@ -1,4 +1,10 @@
 extends "res://scripts/car/dena_lights_base.gd"
+
+## State declared here (was in the base class, where it was unused
+## and drew GDScript warnings); only this class touches it.
+static var _hit_cache: Dictionary = {}  # (u, v, front) -> [point, normal]
+var _frame: Dictionary = {}
+var _last_normal := Vector3.ZERO
 ## Mesh and polygon helpers for the Dena Plus lamps.
 
 # ---------------------------------------------------------------- 2D helpers

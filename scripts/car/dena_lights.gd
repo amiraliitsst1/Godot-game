@@ -1,5 +1,16 @@
 class_name DenaLights
 extends "res://scripts/car/dena_lights_mesh.gd"
+
+## State declared here (was in the base class, where it was unused
+## and drew GDScript warnings); only this class touches it.
+static var _mesh_cache: Dictionary = {}  # node name -> [ArrayMesh, keys]
+static var _trim_cache: Dictionary = {}  # mesh name -> [ArrayMesh, surfaces]
+static var _lens_cache: Dictionary = {}  # front -> triangles
+var _mats: Dictionary = {}
+var _front_tris: Array = []
+var _rear_tris: Array = []
+var _lights_on := false
+var _brake_on := false
 ## Builds the detailed front and rear lamps of the Dena Plus.
 
 ## Replaces the rough imported lamps of the player car with detailed ones.

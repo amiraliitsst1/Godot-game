@@ -31,11 +31,18 @@ const STREAM_MID: AudioStream = preload("res://assets/audio/exhaust/dena_exhaust
 const STREAM_MIDHIGH: AudioStream = preload("res://assets/audio/exhaust/dena_exhaust_midhigh.wav")
 const STREAM_HIGH: AudioStream = preload("res://assets/audio/exhaust/dena_exhaust_high.wav")
 const STREAM_LIMITER: AudioStream = preload("res://assets/audio/exhaust/dena_exhaust_limiter.wav")
-const STREAM_SPORT_IDLE: AudioStream = preload("res://assets/audio/exhaust/pars_sport_idle.wav")
-const STREAM_SPORT_MID: AudioStream = preload("res://assets/audio/exhaust/pars_sport_mid.wav")
-const STREAM_SPORT_MIDHIGH: AudioStream = preload("res://assets/audio/exhaust/pars_sport_midhigh.wav")
-const STREAM_SPORT_HIGH: AudioStream = preload("res://assets/audio/exhaust/pars_sport_high.wav")
-const STREAM_SPORT_LIMITER: AudioStream = preload("res://assets/audio/exhaust/pars_sport_limiter.wav")
+## Sport samples ship as base64 text (pars_sport_*.txt, mono 16-bit PCM
+## at 22050 Hz) because the tool that pushes this repository only accepts
+## UTF-8 files; the binary .wav files never reached GitHub, so preloading
+## them broke a fresh clone. Decoded lazily by exhaust_st() below.
+const SPORT_SAMPLE_PATHS := [
+	"res://assets/audio/exhaust/pars_sport_idle.txt",
+	"res://assets/audio/exhaust/pars_sport_mid.txt",
+	"res://assets/audio/exhaust/pars_sport_midhigh.txt",
+	"res://assets/audio/exhaust/pars_sport_high.txt",
+	"res://assets/audio/exhaust/pars_sport_limiter.txt",
+]
+const SPORT_MIX_RATE := 22050
 
 const EXHAUST_FACTORY := 0
 const EXHAUST_SPORT := 1
@@ -68,12 +75,8 @@ const REF_SPORT_MID := 4000.0
 const REF_SPORT_MIDHIGH := 5400.0
 const REF_SPORT_HIGH := 6890.0
 
-## Layer streams and reference rpm of each exhaust, by exhaust index.
-const EXHAUST_STREAMS: Array = [
-	[STREAM_IDLE, STREAM_MID, STREAM_MIDHIGH, STREAM_HIGH, STREAM_LIMITER],
-	[STREAM_SPORT_IDLE, STREAM_SPORT_MID, STREAM_SPORT_MIDHIGH, STREAM_SPORT_HIGH,
-			STREAM_SPORT_LIMITER],
-]
+## Reference rpm of each exhaust, by exhaust index. Layer streams come
+## from exhaust_streams() (factory preloads + decoded sport samples).
 const EXHAUST_REFS: Array = [
 	[REF_IDLE, REF_MID, REF_MIDHIGH, REF_HIGH],
 	[REF_SPORT_IDLE, REF_SPORT_MID, REF_SPORT_MIDHIGH, REF_SPORT_HIGH],
@@ -118,11 +121,38 @@ var _pop_timer := 0.0
 var _pop_strength := 0.0
 
 
+static var _sport_streams: Array = []
+
+
+## Layer streams of an exhaust: [idle, mid, mid-high, high, limiter].
+static func exhaust_streams(index: int) -> Array:
+	if index == EXHAUST_SPORT:
+		if _sport_streams.is_empty():
+			for path in SPORT_SAMPLE_PATHS:
+				_sport_streams.append(_decode_sport_sample(path))
+		return _sport_streams
+	return [STREAM_IDLE, STREAM_MID, STREAM_MIDHIGH, STREAM_HIGH, STREAM_LIMITER]
+
+
+static func _decode_sport_sample(path: String) -> AudioStreamWAV:
+	var encoded := ""
+	for line in FileAccess.get_file_as_string(path).split("\n"):
+		var clean := line.strip_edges()
+		if clean != "" and not clean.begins_with("#"):
+			encoded += clean
+	var stream := AudioStreamWAV.new()
+	stream.format = AudioStreamWAV.FORMAT_16_BITS
+	stream.mix_rate = SPORT_MIX_RATE
+	stream.stereo = false
+	stream.data = Marshalls.base64_to_raw(encoded)
+	return stream
+
+
 func _ready() -> void:
 	process_physics_priority = 10
 	_car = get_parent() as PlayerCar
 	_setup_bus()
-	var streams: Array = EXHAUST_STREAMS[_exhaust]
+	var streams: Array = exhaust_streams(_exhaust)
 	for i in 4:
 		var player := _create_player(streams[i], LAYER_NAMES[i])
 		_players.append(player)
@@ -231,7 +261,7 @@ func set_exhaust(index: int) -> void:
 	_exhaust = clampi(index, EXHAUST_FACTORY, EXHAUST_SPORT)
 	if _players.is_empty():
 		return
-	var streams: Array = EXHAUST_STREAMS[_exhaust]
+	var streams: Array = exhaust_streams(_exhaust)
 	for i in 4:
 		_swap_stream(_players[i], streams[i])
 	_swap_stream(_limiter_player, streams[4])

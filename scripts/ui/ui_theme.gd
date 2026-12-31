@@ -133,7 +133,7 @@ static func safe_margins(viewport: Viewport) -> Vector4:
 	if window.x <= 0.0:
 		return Vector4.ZERO
 	var safe := Rect2(DisplayServer.get_display_safe_area())
-	var scale := viewport.get_visible_rect().size.x / window.x
+	var ui_scale := viewport.get_visible_rect().size.x / window.x
 	var margins := Vector4(safe.position.x, safe.position.y,
-			window.x - safe.end.x, window.y - safe.end.y) * scale
+			window.x - safe.end.x, window.y - safe.end.y) * ui_scale
 	return margins.clamp(Vector4.ZERO, Vector4.ONE * 110.0)

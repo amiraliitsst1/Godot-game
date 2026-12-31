@@ -353,8 +353,8 @@ func _collide_with_player(unit: TrafficCar, index: int, side_speed: float) -> vo
 		var distance := core.length()
 		if distance >= corner:
 			return
-		var sign := Vector2(1.0 if dx >= 0.0 else -1.0, 1.0 if dz >= 0.0 else -1.0)
-		normal = (core / maxf(distance, 0.001)) * sign
+		var signs := Vector2(1.0 if dx >= 0.0 else -1.0, 1.0 if dz >= 0.0 else -1.0)
+		normal = (core / maxf(distance, 0.001)) * signs
 		var depth := corner - distance
 		_player.global_position.x += normal.x * depth * 0.45
 		_player.global_position.z += normal.y * depth * 0.45

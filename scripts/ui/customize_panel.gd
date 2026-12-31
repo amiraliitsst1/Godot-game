@@ -335,7 +335,7 @@ func _pick_exhaust(index: int) -> void:
 ## and settling back, then silence. Re-tapping restarts it cleanly.
 func _play_preview(index: int) -> void:
 	_stop_preview()
-	var stream: AudioStream = EngineAudio.EXHAUST_STREAMS[index][1]
+	var stream: AudioStream = EngineAudio.exhaust_streams(index)[1]
 	var loop := stream.duplicate() as AudioStreamWAV
 	if loop != null:
 		loop.loop_mode = AudioStreamWAV.LOOP_FORWARD
