@@ -50,6 +50,10 @@ func set_score(manager: ScoreManager) -> void:
 	_driving.set_score(manager)
 
 
+func set_police(chase: PoliceChase) -> void:
+	_driving.set_police(chase)
+
+
 func set_mode_name(mode_name: String) -> void:
 	_driving.mode_name = mode_name
 

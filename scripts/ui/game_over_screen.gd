@@ -6,6 +6,7 @@ signal restart_requested
 signal main_menu_requested
 
 var _root: Control
+var _title_label: Label
 var _record_label: Label
 var _score_value: Label
 var _best_value: Label
@@ -23,7 +24,8 @@ func _ready() -> void:
 	_root.name = "GameOverRoot"
 	add_child(_root)
 	var column := UiTheme.modal(_root)
-	column.add_child(UiTheme.label("پایان بازی", 46))
+	_title_label = UiTheme.label("پایان بازی", 46)
+	column.add_child(_title_label)
 	_record_label = UiTheme.label("رکورد جدید!", 30, UiTheme.WARM)
 	column.add_child(_record_label)
 
@@ -58,7 +60,8 @@ func _ready() -> void:
 
 
 func open(score: int, best: int, metres: float, combo: int, new_record: bool,
-		reward: int, mission_reward: int) -> void:
+		reward: int, mission_reward: int, title: String = "پایان بازی") -> void:
+	_title_label.text = title
 	_mission_label.text = "پاداش مأموریت‌ها  +%s" % Economy.format(mission_reward)
 	_mission_label.visible = mission_reward > 0
 	_score_value.text = Fa.num(score)

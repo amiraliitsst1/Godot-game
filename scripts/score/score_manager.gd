@@ -44,6 +44,8 @@ var overtakes := 0
 var near_misses := 0
 var combo_left := 0.0
 var new_record := false
+## Wanted stars from PoliceChase: every pass pays 25% more per star.
+var wanted_level := 0
 
 var _player: PlayerCar
 var _traffic: TrafficManager
@@ -228,7 +230,13 @@ static func _corner_gap(center_a: Vector2, yaw_a: float, half_a: Vector2,
 	return best
 
 
+## Bonus points from outside scoring, for example escaping the police.
+func add_bonus(text: String, base: int) -> void:
+	if active:
+		_add(text, base)
+
+
 func _add(text: String, base: int) -> void:
-	var points := int(round(float(base) * get_multiplier()))
+	var points := int(round(float(base) * get_multiplier() * (1.0 + 0.25 * wanted_level)))
 	_bonus += points
 	scored.emit(text, points)

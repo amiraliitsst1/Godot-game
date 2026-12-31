@@ -17,6 +17,7 @@ var mode_name := "یک‌طرفه"
 var _player: PlayerCar
 var _engine: EngineAudio
 var _score: ScoreManager
+var _police: PoliceChase
 var _popup_text := ""
 var _popup_left := 0.0
 var _margins := Vector4.ZERO
@@ -30,6 +31,16 @@ func setup(player: PlayerCar) -> void:
 func set_score(manager: ScoreManager) -> void:
 	_score = manager
 	_score.scored.connect(_on_scored)
+
+
+func set_police(chase: PoliceChase) -> void:
+	_police = chase
+	_police.message.connect(_on_police_message)
+
+
+func _on_police_message(text: String) -> void:
+	_popup_text = text
+	_popup_left = POPUP_TIME * 1.6
 
 
 func _on_scored(text: String, points: int) -> void:
@@ -63,6 +74,38 @@ func _draw() -> void:
 	_draw_card(Vector2(28.0 + _margins.x, 22.0 + _margins.y))
 	if _score != null:
 		_draw_score(Vector2((size.x - SCORE_SIZE.x) * 0.5, 16.0 + _margins.y))
+	if _police != null and _police.stars > 0:
+		_draw_wanted(Vector2(size.x * 0.5, 16.0 + _margins.y + SCORE_SIZE.y + 26.0))
+
+
+## Wanted stars under the score panel, with the bust / escape meter.
+func _draw_wanted(center: Vector2) -> void:
+	for i in PoliceChase.MAX_STARS:
+		var at := center + Vector2((float(i) - 2.0) * 34.0, 0.0)
+		var filled := i < _police.stars
+		_draw_star(at, 14.0, Color(1.0, 0.72, 0.15) if filled else Color(1, 1, 1, 0.22))
+	var meter := _police.bust
+	var meter_color := Color(1.0, 0.3, 0.25)
+	if meter <= 0.001 and _police.escape > 0.001:
+		meter = _police.escape
+		meter_color = Color(0.4, 0.95, 0.55)
+	if meter > 0.001:
+		var bar := Rect2(center.x - 85.0, center.y + 20.0, 170.0, 7.0)
+		draw_rect(bar, Color(0, 0, 0, 0.45))
+		bar.size.x *= meter
+		draw_rect(bar, meter_color)
+	elif _police.nearest_behind < 120.0:
+		var where := "کنارت" if absf(_police.nearest_behind) < 6.0 else "%s متر پشت سرت" % Fa.num(int(maxf(_police.nearest_behind, 0.0)))
+		_text(center + Vector2(0.0, 34.0), "پلیس %s 🚔" % where, 17, Color(1.0, 0.55, 0.45))
+
+
+func _draw_star(center: Vector2, radius: float, color: Color) -> void:
+	var points := PackedVector2Array()
+	for i in 10:
+		var angle := -PI * 0.5 + float(i) * PI / 5.0
+		var r := radius if i % 2 == 0 else radius * 0.45
+		points.append(center + Vector2(cos(angle), sin(angle)) * r)
+	draw_colored_polygon(points, color)
 
 
 func _draw_score(origin: Vector2) -> void:
@@ -85,7 +128,7 @@ func _draw_score(origin: Vector2) -> void:
 	if _popup_left > 0.0:
 		var fade := clampf(_popup_left / 0.35, 0.0, 1.0)
 		var rise := (POPUP_TIME - _popup_left) * 14.0
-		var at := Vector2(size.x * 0.5 - 200.0, origin.y + SCORE_SIZE.y + 44.0 - rise)
+		var at := Vector2(size.x * 0.5 - 200.0, origin.y + SCORE_SIZE.y + 88.0 - rise)
 		draw_string_outline(UiTheme.FONT_BOLD, at, _popup_text, HORIZONTAL_ALIGNMENT_CENTER, 400, 26, 6,
 				Color(0, 0, 0, 0.7 * fade))
 		draw_string(UiTheme.FONT_BOLD, at, _popup_text, HORIZONTAL_ALIGNMENT_CENTER, 400, 26,

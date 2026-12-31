@@ -24,6 +24,8 @@ var _main_menu: MainMenu
 var _garage: Garage
 var _missions: MissionTracker
 var _missions_screen: MissionsScreen
+var _police: PoliceChase
+var _busted := false
 var _graphics: GraphicsDirector
 var _roadside: IranRoadside
 @onready var _camera: Camera3D = $ChaseCamera
@@ -71,6 +73,12 @@ func _ready() -> void:
 	_missions.name = "MissionTracker"
 	add_child(_missions)
 	_missions.setup(_score)
+	_police = PoliceChase.new()
+	_police.name = "PoliceChase"
+	add_child(_police)
+	_police.setup(_player, _traffic, _score)
+	_police.busted.connect(_on_busted)
+	_hud.set_police(_police)
 	_game_over = GameOverScreen.new()
 	_game_over.name = "GameOverScreen"
 	add_child(_game_over)
@@ -298,10 +306,19 @@ func _release_controls() -> void:
 
 ## Any crash ends the run at once: no more control and no more points. The
 ## impact stays visible for a moment, then the result screen appears.
+## The police caught the player: the run ends like a crash, with its own title.
+func _on_busted() -> void:
+	if not _in_game:
+		return
+	_busted = true
+	_on_player_crashed(Vector2.ZERO, Vector2.ZERO, 0.0)
+
+
 func _on_player_crashed(_contact: Vector2, _push: Vector2, _severity: float) -> void:
 	if not _in_game:
 		return
 	_in_game = false
+	_police.stop()
 	_score.end_run()
 	_missions.end_run(true)
 	_pay_run()
@@ -323,7 +340,7 @@ func _halt_player() -> void:
 func _show_game_over() -> void:
 	get_tree().paused = true
 	_game_over.open(_score.score, _score.best_score, _score.distance, _score.best_combo, _score.new_record,
-			_last_reward, _missions.run_rewards)
+			_last_reward, _missions.run_rewards, "دستگیر شدی! 🚔" if _busted else "پایان بازی")
 
 
 func _restart() -> void:
@@ -388,3 +405,5 @@ func _on_direction_selected(mode: int) -> void:
 	_score.start_run()
 	_reward_due = true
 	_missions.start_run()
+	_busted = false
+	_police.start_run(mode == TrafficManager.Mode.TWO_WAY)
