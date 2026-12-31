@@ -155,7 +155,9 @@ func _simulate(delta: float) -> void:
 
 	_velocity = forward * v_forward + right * v_lateral
 	_forward_speed = v_forward
-	_lat_accel = lerpf(_lat_accel, v_forward * _yaw_rate, 1.0 - exp(-10.0 * delta))
+	# Positive in a right turn (yaw rate is negative turning right), which
+	# is the sign the suspension expects to lean the body out of the corner.
+	_lat_accel = lerpf(_lat_accel, -v_forward * _yaw_rate, 1.0 - exp(-10.0 * delta))
 
 	# Sideways speed toward an edge fades to zero as the room runs out.
 	if _velocity.x != 0.0:
