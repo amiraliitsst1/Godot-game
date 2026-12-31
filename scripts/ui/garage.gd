@@ -29,6 +29,7 @@ var _customize_button: Button
 var _camera: Camera3D
 var _money_label: Label
 var _price_label: Label
+var _thumb: TextureRect
 var _notice_label: Label
 var _notice_tween: Tween
 var _load_ms := 0.0
@@ -85,6 +86,9 @@ func _show_car() -> void:
 	_load_ms = (Time.get_ticks_usec() - started) / 1000.0
 	print("[load] garage car %s: %.1f ms" % [id, _load_ms])
 	_name_label.text = String(car["name"])
+	var thumb_path := "res://assets/ui/car_thumbs/" + String(car["path"]).get_file().get_basename() + ".jpg"
+	_thumb.texture = load(thumb_path) as Texture2D if ResourceLoader.exists(thumb_path) else null
+	_thumb.visible = _thumb.texture != null
 	_count_label.text = "%s از %s" % [Fa.num(_index + 1), Fa.num(CarCatalog.CARS.size())]
 	var stats := CarCatalog.stats(id, CarCatalog.levels(id))
 	_speed_label.text = "حداکثر %s کیلومتر بر ساعت  -  صفر تا ۱۰۰ در %s ثانیه" % [
@@ -372,6 +376,11 @@ func _build_ui() -> void:
 	var stats := VBoxContainer.new()
 	stats.add_theme_constant_override("separation", 8)
 	panel.add_child(stats)
+	_thumb = TextureRect.new()
+	_thumb.custom_minimum_size = Vector2(230, 110)
+	_thumb.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_thumb.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	stats.add_child(_thumb)
 	_count_label = UiTheme.label("", 16, UiTheme.MUTED, false)
 	stats.add_child(_count_label)
 	_bars.clear()

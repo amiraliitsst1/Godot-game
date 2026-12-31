@@ -1,10 +1,17 @@
 class_name EngineAudio
 extends Node
-## Engine and Baloochi exhaust sound for the player's white Dena Plus only.
+## Engine and exhaust sound for the player's car.
 ##
-## Every sample is cut from the original recording
-## "Sedaaye Manba Egzoz Beloochi _ 8 _ 128.mp3" by tools/build_exhaust_samples.py
-## (the MP3 itself stays untouched in the project root).
+## Two exhausts (CarCatalog.EXHAUSTS, chosen per car in the garage):
+## - 0 «فابریک»: cut from the original recording
+##   "Sedaaye Manba Egzoz Beloochi _ 8 _ 128.mp3" by
+##   tools/build_exhaust_samples.py (the MP3 stays untouched in the root).
+## - 1 «منبع اسپرت»: cut from the user's Pars exhaust video by
+##   tools/build_sport_exhaust_samples.py (idle and high are direct cuts;
+##   mid and mid-high are the steady high section pitch-shifted down,
+##   because the blips in between never hold a steady rpm).
+## set_exhaust() swaps the layer streams and their reference rpm; the
+## tachometer model below is shared by both.
 ##
 ## How it works:
 ## - A small tachometer model (5-speed automatic, idle 900, cutoff 6800 rpm)
@@ -24,6 +31,14 @@ const STREAM_MID: AudioStream = preload("res://assets/audio/exhaust/dena_exhaust
 const STREAM_MIDHIGH: AudioStream = preload("res://assets/audio/exhaust/dena_exhaust_midhigh.wav")
 const STREAM_HIGH: AudioStream = preload("res://assets/audio/exhaust/dena_exhaust_high.wav")
 const STREAM_LIMITER: AudioStream = preload("res://assets/audio/exhaust/dena_exhaust_limiter.wav")
+const STREAM_SPORT_IDLE: AudioStream = preload("res://assets/audio/exhaust/pars_sport_idle.wav")
+const STREAM_SPORT_MID: AudioStream = preload("res://assets/audio/exhaust/pars_sport_mid.wav")
+const STREAM_SPORT_MIDHIGH: AudioStream = preload("res://assets/audio/exhaust/pars_sport_midhigh.wav")
+const STREAM_SPORT_HIGH: AudioStream = preload("res://assets/audio/exhaust/pars_sport_high.wav")
+const STREAM_SPORT_LIMITER: AudioStream = preload("res://assets/audio/exhaust/pars_sport_limiter.wav")
+
+const EXHAUST_FACTORY := 0
+const EXHAUST_SPORT := 1
 
 const ENGINE_BUS := "Engine"
 
@@ -46,12 +61,31 @@ const REF_MID := 5088.0
 const REF_MIDHIGH := 6150.0
 const REF_HIGH := 7170.0
 const REF_LIMITER := 6800.0
+## Sport exhaust references: idle firing 29.8 Hz, high 229.6 Hz in the video;
+## the derived mid / mid-high layers sit exactly on their target rpm.
+const REF_SPORT_IDLE := 890.0
+const REF_SPORT_MID := 4000.0
+const REF_SPORT_MIDHIGH := 5400.0
+const REF_SPORT_HIGH := 6890.0
+
+## Layer streams and reference rpm of each exhaust, by exhaust index.
+const EXHAUST_STREAMS: Array = [
+	[STREAM_IDLE, STREAM_MID, STREAM_MIDHIGH, STREAM_HIGH, STREAM_LIMITER],
+	[STREAM_SPORT_IDLE, STREAM_SPORT_MID, STREAM_SPORT_MIDHIGH, STREAM_SPORT_HIGH,
+			STREAM_SPORT_LIMITER],
+]
+const EXHAUST_REFS: Array = [
+	[REF_IDLE, REF_MID, REF_MIDHIGH, REF_HIGH],
+	[REF_SPORT_IDLE, REF_SPORT_MID, REF_SPORT_MIDHIGH, REF_SPORT_HIGH],
+]
 
 const LAYER_NAMES := ["IdlePlayer", "MidPlayer", "MidHighPlayer", "HighPlayer"]
 const LAYER_TRIMS := [1.0, 1.45, 1.6, 2.1]
 const LIMITER_TRIM := 1.8
 
 var _car: PlayerCar
+## Chosen exhaust: EXHAUST_FACTORY or EXHAUST_SPORT.
+var _exhaust := EXHAUST_FACTORY
 ## Sound character of the chosen car: the same recording, pitched and trimmed.
 var _car_pitch := 1.0
 var _car_gain := 1.0
@@ -88,13 +122,13 @@ func _ready() -> void:
 	process_physics_priority = 10
 	_car = get_parent() as PlayerCar
 	_setup_bus()
+	var streams: Array = EXHAUST_STREAMS[_exhaust]
 	for i in 4:
-		var stream: AudioStream = [STREAM_IDLE, STREAM_MID, STREAM_MIDHIGH, STREAM_HIGH][i]
-		var player := _create_player(stream, LAYER_NAMES[i])
+		var player := _create_player(streams[i], LAYER_NAMES[i])
 		_players.append(player)
-	_limiter_player = _create_player(STREAM_LIMITER, "LimiterPlayer")
+	_limiter_player = _create_player(streams[4], "LimiterPlayer")
 	_limiter_player.volume_db = -80.0
-	_pop_player = _create_player(STREAM_HIGH, "PopPlayer")
+	_pop_player = _create_player(streams[3], "PopPlayer")
 	_pop_player.volume_db = -80.0
 	for player in _players:
 		player.play(0.0)
@@ -142,7 +176,7 @@ func _physics_process(delta: float) -> void:
 	if controls_on and _prev_throttle > 0.7 and _throttle < 0.25 and _rpm > 3400.0:
 		_pop_timer = 0.32
 		_pop_strength = clampf((_rpm - 3400.0) / 3000.0, 0.35, 1.0)
-		_pop_player.pitch_scale = clampf(_rpm / REF_HIGH, 0.45, 0.8) * _car_pitch
+		_pop_player.pitch_scale = clampf(_rpm / _ref(3), 0.45, 0.8) * _car_pitch
 		if not _pop_player.playing:
 			_pop_player.play(0.0)
 	_prev_throttle = _throttle if controls_on else 0.0
@@ -179,12 +213,52 @@ func _process(delta: float) -> void:
 
 
 ## pitch and volume_db shape the sound; speed_scale stretches the gears.
-func apply_car(pitch: float, volume_db: float, speed_scale: float) -> void:
+## exhaust_index is the car's saved exhaust (CarCatalog.EXHAUSTS).
+func apply_car(pitch: float, volume_db: float, speed_scale: float,
+		exhaust_index: int = EXHAUST_FACTORY) -> void:
 	_car_pitch = pitch
 	_car_gain = db_to_linear(volume_db)
 	_gear_scale = speed_scale
+	set_exhaust(exhaust_index)
 	_update_pitch()
 	_apply_gains()
+
+
+## Swaps every layer (and the limiter and decel-pop players) to the chosen
+## exhaust, keeping whatever is playing playing. Safe before _ready: the
+## choice is then picked up when the players are created.
+func set_exhaust(index: int) -> void:
+	_exhaust = clampi(index, EXHAUST_FACTORY, EXHAUST_SPORT)
+	if _players.is_empty():
+		return
+	var streams: Array = EXHAUST_STREAMS[_exhaust]
+	for i in 4:
+		_swap_stream(_players[i], streams[i])
+	_swap_stream(_limiter_player, streams[4])
+	_swap_stream(_pop_player, streams[3])
+	_update_pitch()
+
+
+func get_exhaust() -> int:
+	return _exhaust
+
+
+## Reference rpm of layer i (0 idle .. 3 high) of the chosen exhaust.
+func get_layer_ref(i: int) -> float:
+	return _ref(i)
+
+
+func _ref(i: int) -> float:
+	return float(EXHAUST_REFS[_exhaust][i])
+
+
+func _swap_stream(player: AudioStreamPlayer, stream: AudioStream) -> void:
+	if player == null or _shut_down:
+		return
+	var was_playing := player.playing
+	player.stream = _make_loop(stream)
+	if was_playing:
+		player.play(0.0)
 
 
 # --- Public state (used by tests and tuning tools) -------------------------
@@ -362,10 +436,8 @@ func _load_gain() -> float:
 
 
 func _update_pitch() -> void:
-	var refs := [REF_IDLE, REF_MID, REF_MIDHIGH, REF_HIGH]
-	for i in 4:
-		var ref := float(refs[i])
-		_players[i].pitch_scale = clampf(_rpm / ref, 0.2, 3.0) * _car_pitch
+	for i in _players.size():
+		_players[i].pitch_scale = clampf(_rpm / _ref(i), 0.2, 3.0) * _car_pitch
 	if _limiter_player != null:
 		_limiter_player.pitch_scale = clampf(_rpm / REF_LIMITER, 0.85, 1.15) * _car_pitch
 
@@ -374,7 +446,7 @@ func _apply_gains() -> void:
 	var weights := _layer_weights(_rpm)
 	var master := AudioSettings.get_engine_gain() * _car_gain
 	var load_gain := _load_gain()
-	for i in 4:
+	for i in _players.size():
 		var gain := float(weights[i]) * float(LAYER_TRIMS[i]) * load_gain * _engine_mix * master
 		_players[i].volume_db = linear_to_db(maxf(gain, 0.0001))
 	if _limiter_player != null:

@@ -18,7 +18,9 @@ extends Node3D
 ## Iranian traffic models: Pride 132, Peugeot 206, Peugeot 405, Samand (L90),
 ## Saipa Nasim, Zamyad pickup, Dena and Nissan Blue.
 const MODEL_IDS: Array[String] = ["132", "206h", "405slx", "L90", "saipa nasim", "zamyad",
-		"dena", "nissan"]
+		"dena", "nissan", "t_samand", "t_tara", "t_shahin", "t_quik", "t_tiba", "t_saba"]
+## Converted GLB traffic models already face -Z; FBX models face +Z.
+const GLB23_IDS: Array[String] = ["t_samand", "t_tara", "t_shahin", "t_quik", "t_tiba", "t_saba"]
 
 ## Size (half extents in metres) and mass (kg) of each model.
 ## Measured from the imported mesh bounds of each FBX (the Paykan and the
@@ -33,6 +35,12 @@ const MODEL_SPECS := {
 	"dena": {"half_width": 0.9, "half_length": 2.18, "mass": 1300.0},
 	"nissan": {"half_width": 0.88, "half_length": 2.3, "mass": 1650.0},
 	"police": {"half_width": 0.87, "half_length": 2.23, "mass": 1250.0},
+	"t_samand": {"half_width": 0.88, "half_length": 2.23, "mass": 1200.0},
+	"t_tara": {"half_width": 0.90, "half_length": 2.24, "mass": 1250.0},
+	"t_shahin": {"half_width": 0.90, "half_length": 2.20, "mass": 1250.0},
+	"t_quik": {"half_width": 0.86, "half_length": 1.97, "mass": 1050.0},
+	"t_tiba": {"half_width": 0.82, "half_length": 2.03, "mass": 1000.0},
+	"t_saba": {"half_width": 0.82, "half_length": 2.09, "mass": 950.0},
 }
 
 enum Driver { CALM, NORMAL, AGGRESSIVE }
@@ -177,7 +185,7 @@ func _build_model(p_model_id: String) -> void:
 	_model_node.name = "Model"
 	# Every traffic FBX has its front toward +Z. Turn it to face -Z, so the
 	# TrafficCar root has the same forward axis as the player car.
-	_model_node.rotation.y = PI
+	_model_node.rotation.y = 0.0 if GLB23_IDS.has(p_model_id) else PI
 	add_child(_model_node)
 	_opaque_keys = cache["opaque_keys"]
 	_clear_keys = cache["clear_keys"]

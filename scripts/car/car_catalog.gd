@@ -36,6 +36,72 @@ const CARS: Array[Dictionary] = [
 	{"id": "zamyad", "price": 1500, "name": "زامیاد", "path": "res://assets/models/traffic/zamyad.FBX", "traffic_id": "zamyad",
 		"speed": 0.625, "power": 0.45, "traction": 0.6, "brake": 0.65, "handling": 0.7, "weight": 1.35,
 		"pitch": 0.74, "volume_db": 1.0},
+	{"id": "tiggo8", "price": 0, "name": "چری تیگو ۸ پرو", "path": "res://assets/models/cars23/chery-tiggo-8-pro.glb", "traffic_id": "", "glb23": true, "half_width": 0.93, "half_length": 2.33,
+		"speed": 1.02, "power": 1.05, "traction": 0.95, "brake": 1.00, "handling": 0.95, "weight": 1.25,
+		"pitch": 0.85, "volume_db": 0.0},
+	{"id": "dena-plus-new", "price": 0, "name": "دنا پلاس جدید", "path": "res://assets/models/cars23/ikco-dena-plus.glb", "traffic_id": "", "glb23": true, "half_width": 0.90, "half_length": 2.25,
+		"speed": 1.00, "power": 1.00, "traction": 1.00, "brake": 1.00, "handling": 1.00, "weight": 1.00,
+		"pitch": 1.00, "volume_db": 0.0},
+	{"id": "paykan", "price": 0, "name": "پیکان ۱۶۰۰", "path": "res://assets/models/cars23/ikco-paykan-1600i.glb", "traffic_id": "", "glb23": true, "half_width": 0.82, "half_length": 2.11,
+		"speed": 0.72, "power": 0.55, "traction": 0.72, "brake": 0.72, "handling": 0.82, "weight": 0.92,
+		"pitch": 1.22, "volume_db": 0.0},
+	{"id": "pars-tu5", "price": 0, "name": "پژو پارس TU5", "path": "res://assets/models/cars23/ikco-peugeot-pars-tu5.glb", "traffic_id": "", "glb23": true, "half_width": 0.88, "half_length": 2.22,
+		"speed": 0.94, "power": 0.88, "traction": 0.90, "brake": 0.92, "handling": 0.94, "weight": 1.05,
+		"pitch": 0.98, "volume_db": 0.0},
+	{"id": "runna", "price": 0, "name": "رانا", "path": "res://assets/models/cars23/ikco-runna.glb", "traffic_id": "", "glb23": true, "half_width": 0.87, "half_length": 2.12,
+		"speed": 0.88, "power": 0.78, "traction": 0.88, "brake": 0.90, "handling": 0.92, "weight": 1.00,
+		"pitch": 1.05, "volume_db": 0.0},
+	{"id": "samand-lx", "price": 0, "name": "سمند LX", "path": "res://assets/models/cars23/ikco-samand-lx.glb", "traffic_id": "", "glb23": true, "half_width": 0.88, "half_length": 2.23,
+		"speed": 0.90, "power": 0.80, "traction": 0.88, "brake": 0.90, "handling": 0.90, "weight": 1.08,
+		"pitch": 0.94, "volume_db": 0.0},
+	{"id": "tara", "price": 0, "name": "تارا", "path": "res://assets/models/cars23/ikco-tara.glb", "traffic_id": "", "glb23": true, "half_width": 0.90, "half_length": 2.24,
+		"speed": 0.96, "power": 0.90, "traction": 0.92, "brake": 0.94, "handling": 0.96, "weight": 1.04,
+		"pitch": 0.97, "volume_db": 0.0},
+	{"id": "quik-r", "price": 0, "name": "کوییک R", "path": "res://assets/models/cars23/saipa-quik-r.glb", "traffic_id": "", "glb23": true, "half_width": 0.86, "half_length": 1.97,
+		"speed": 0.84, "power": 0.72, "traction": 0.86, "brake": 0.90, "handling": 0.98, "weight": 0.90,
+		"pitch": 1.10, "volume_db": 0.0},
+	{"id": "shahin", "price": 0, "name": "شاهین", "path": "res://assets/models/cars23/saipa-shahin.glb", "traffic_id": "", "glb23": true, "half_width": 0.90, "half_length": 2.20,
+		"speed": 0.94, "power": 0.88, "traction": 0.92, "brake": 0.94, "handling": 0.95, "weight": 1.05,
+		"pitch": 0.96, "volume_db": 0.0},
+	{"id": "tiba", "price": 0, "name": "تیبا", "path": "res://assets/models/cars23/saipa-tiba.glb", "traffic_id": "", "glb23": true, "half_width": 0.82, "half_length": 2.03,
+		"speed": 0.82, "power": 0.70, "traction": 0.84, "brake": 0.88, "handling": 0.92, "weight": 0.90,
+		"pitch": 1.12, "volume_db": 0.0},
+	{"id": "tondar90", "price": 0, "name": "تندر ۹۰ جدید", "path": "res://assets/models/cars23/saipa-tiba-2.glb", "traffic_id": "", "glb23": true, "half_width": 0.87, "half_length": 2.10,
+		"speed": 0.87, "power": 0.76, "traction": 0.85, "brake": 0.92, "handling": 0.90, "weight": 1.02,
+		"pitch": 0.96, "volume_db": 0.0},
+	{"id": "pride151", "price": 0, "name": "پراید ۱۵۱", "path": "res://assets/models/cars23/saipa-pride-151.glb", "traffic_id": "", "glb23": true, "half_width": 0.82, "half_length": 2.05,
+		"speed": 0.76, "power": 0.62, "traction": 0.78, "brake": 0.80, "handling": 0.86, "weight": 0.95,
+		"pitch": 1.20, "volume_db": 0.0},
+	{"id": "pride111", "price": 0, "name": "پراید ۱۱۱", "path": "res://assets/models/cars23/saipa-pride-111.glb", "traffic_id": "", "glb23": true, "half_width": 0.82, "half_length": 1.95,
+		"speed": 0.77, "power": 0.64, "traction": 0.79, "brake": 0.82, "handling": 0.92, "weight": 0.86,
+		"pitch": 1.18, "volume_db": 0.0},
+	{"id": "pride-saba", "price": 0, "name": "پراید صبا", "path": "res://assets/models/cars23/saipa-pride-saba.glb", "traffic_id": "", "glb23": true, "half_width": 0.82, "half_length": 2.09,
+		"speed": 0.77, "power": 0.64, "traction": 0.78, "brake": 0.78, "handling": 0.88, "weight": 0.88,
+		"pitch": 1.18, "volume_db": 0.0},
+	{"id": "pride132-new", "price": 0, "name": "پراید ۱۳۲ جدید", "path": "res://assets/models/cars23/saipa-pride-132.glb", "traffic_id": "", "glb23": true, "half_width": 0.82, "half_length": 2.09,
+		"speed": 0.78, "power": 0.65, "traction": 0.78, "brake": 0.78, "handling": 0.90, "weight": 0.87,
+		"pitch": 1.18, "volume_db": 0.0},
+	{"id": "kia-pride", "price": 0, "name": "کیا پراید", "path": "res://assets/models/cars23/kia-pride.glb", "traffic_id": "", "glb23": true, "half_width": 0.82, "half_length": 2.09,
+		"speed": 0.78, "power": 0.65, "traction": 0.78, "brake": 0.78, "handling": 0.90, "weight": 0.87,
+		"pitch": 1.18, "volume_db": 0.0},
+	{"id": "405slx-new", "price": 0, "name": "پژو ۴۰۵ SLX", "path": "res://assets/models/cars23/peugeot-405-slx.glb", "traffic_id": "", "glb23": true, "half_width": 0.87, "half_length": 2.18,
+		"speed": 0.90, "power": 0.80, "traction": 0.89, "brake": 0.90, "handling": 0.92, "weight": 1.06,
+		"pitch": 0.92, "volume_db": 0.0},
+	{"id": "405glx", "price": 0, "name": "پژو ۴۰۵ GLX", "path": "res://assets/models/cars23/peugeot-405-glx.glb", "traffic_id": "", "glb23": true, "half_width": 0.87, "half_length": 2.18,
+		"speed": 0.92, "power": 0.83, "traction": 0.90, "brake": 0.91, "handling": 0.93, "weight": 1.06,
+		"pitch": 0.90, "volume_db": 0.0},
+	{"id": "207", "price": 0, "name": "پژو ۲۰۷", "path": "res://assets/models/cars23/peugeot-207.glb", "traffic_id": "", "glb23": true, "half_width": 0.87, "half_length": 1.99,
+		"speed": 0.92, "power": 0.85, "traction": 0.92, "brake": 0.96, "handling": 1.02, "weight": 0.95,
+		"pitch": 1.05, "volume_db": 0.0},
+	{"id": "xantia", "price": 0, "name": "زانتیا", "path": "res://assets/models/cars23/citroen-xantia.glb", "traffic_id": "", "glb23": true, "half_width": 0.88, "half_length": 2.19,
+		"speed": 0.98, "power": 0.95, "traction": 0.92, "brake": 0.95, "handling": 0.95, "weight": 1.05,
+		"pitch": 0.88, "volume_db": 0.0},
+	{"id": "206xs", "price": 0, "name": "پژو ۲۰۶ XS", "path": "res://assets/models/cars23/peugeot-206-xs.glb", "traffic_id": "", "glb23": true, "half_width": 0.83, "half_length": 1.90,
+		"speed": 0.90, "power": 0.82, "traction": 0.91, "brake": 0.96, "handling": 1.05, "weight": 0.92,
+		"pitch": 1.10, "volume_db": 0.0},
+	{"id": "arisun", "price": 0, "name": "آریسان", "path": "res://assets/models/cars23/ikco-arisun.glb", "traffic_id": "", "glb23": true, "half_width": 0.88, "half_length": 2.20,
+		"speed": 0.80, "power": 0.68, "traction": 0.80, "brake": 0.82, "handling": 0.82, "weight": 1.10,
+		"pitch": 0.92, "volume_db": 0.0},
 ]
 
 ## Paint colours to choose from: [colour, metallic, roughness]. The first ten
@@ -78,6 +144,9 @@ const RIM_PARTS: Dictionary = {
 	"nasim": {"material": "19 - Default"},
 	"zamyad": {"nodes": ["Object061", "Object062", "Object063", "Object064"]},
 }
+## Exhaust choices for every car: 0 is the factory sound, 1 the sport
+## «منبع اسپرت» built from the Pars recording (see EngineAudio).
+const EXHAUSTS: Array[String] = ["فابریک", "منبع اسپرت"]
 const UPGRADES: Array[String] = ["engine", "accel", "handling", "brakes", "stability"]
 const MAX_LEVEL := 3
 ## Half size of the Dena Plus body (width, length) in metres, mirrors
@@ -105,7 +174,10 @@ static func selected_id() -> String:
 
 ## Half width and half length of the car body, used for every collision.
 static func half_size(id: String) -> Vector2:
-	var traffic_id := String(get_car(id)["traffic_id"])
+	var car := get_car(id)
+	if car.has("half_width"):
+		return Vector2(float(car["half_width"]), float(car["half_length"]))
+	var traffic_id := String(car["traffic_id"])
 	if traffic_id == "":
 		return DENA_HALF_SIZE
 	# The same measured sizes the traffic uses for these models.
@@ -187,6 +259,15 @@ static func has_rims(id: String) -> bool:
 	return RIM_PARTS.has(id)
 
 
+## Exhaust of one car: an index into EXHAUSTS, saved per car.
+static func exhaust_index(id: String) -> int:
+	return _load_index("exhaust", id, EXHAUSTS.size())
+
+
+static func set_exhaust(id: String, index: int) -> void:
+	Economy.set_value("exhaust", id, clampi(index, 0, EXHAUSTS.size() - 1))
+
+
 ## Original paint and original rims. Upgrades and bought looks are kept.
 static func reset_look(id: String) -> void:
 	set_color(id, 0)
@@ -195,7 +276,7 @@ static func reset_look(id: String) -> void:
 
 ## Changes when anything that is loaded with the car changes.
 static func setup_key(id: String) -> String:
-	return "%d|%d|%s" % [color_index(id), rim_index(id), str(levels(id))]
+	return "%d|%d|%d|%s" % [color_index(id), rim_index(id), exhaust_index(id), str(levels(id))]
 
 
 static func _load_index(section: String, id: String, count: int) -> int:
@@ -209,7 +290,17 @@ static func paint(model: Node, id: String, preview := -1) -> void:
 	var index := color_index(id) if preview < 0 else preview
 	var key := "Dena_CarPaint"
 	var material: Material
-	if traffic_id == "":
+	if bool(get_car(id).get("glb23", false)):
+		key = "paint_white"
+		var body := CarMaterials._paint(CarMaterials.WHITE_PAINT if index == 0 else color_of(index))
+		if index != 0:
+			body.metallic = float(COLORS[index][1])
+			body.roughness = float(COLORS[index][2])
+		body.resource_name = key
+		# Converted shells have some flipped faces; never cull the paint.
+		body.cull_mode = BaseMaterial3D.CULL_DISABLED
+		material = body
+	elif traffic_id == "":
 		var body := CarMaterials._paint(CarMaterials.WHITE_PAINT if index == 0 else color_of(index))
 		if index != 0:
 			body.metallic = float(COLORS[index][1])
@@ -285,7 +376,14 @@ static func build_model(id: String) -> Node3D:
 		return null
 	var model := packed.instantiate() as Node3D
 	var traffic_id := String(car["traffic_id"])
-	if traffic_id == "":
+	if bool(car.get("glb23", false)):
+		# The converted GLBs face -Z; the game models face +Z.
+		var wrapper := Node3D.new()
+		wrapper.name = "Car23_" + id
+		wrapper.rotation.y = PI
+		wrapper.add_child(model)
+		model = wrapper
+	elif traffic_id == "":
 		CarMaterials.apply_to(model, CarMaterials.WHITE_PAINT)
 	else:
 		# The 405 archive holds a collision box that would hide the car.

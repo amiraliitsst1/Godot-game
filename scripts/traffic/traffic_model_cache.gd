@@ -19,6 +19,15 @@ const MODEL_SCENES := {
 	"dena": preload("res://assets/models/car/dena-shop.FBX"),
 }
 
+const GLB23_PATHS := {
+	"t_samand": "res://assets/models/cars23/ikco-samand-lx.glb",
+	"t_tara": "res://assets/models/cars23/ikco-tara.glb",
+	"t_shahin": "res://assets/models/cars23/saipa-shahin.glb",
+	"t_quik": "res://assets/models/cars23/saipa-quik-r.glb",
+	"t_tiba": "res://assets/models/cars23/saipa-tiba.glb",
+	"t_saba": "res://assets/models/cars23/saipa-pride-saba.glb",
+}
+
 static var _cache: Dictionary = {}
 
 
@@ -59,9 +68,16 @@ static func get_cache(model_id: String) -> Dictionary:
 
 ## An instance of the source model with the tuned materials applied.
 static func _source(model_id: String) -> Node3D:
-	var packed := MODEL_SCENES[model_id] as PackedScene
+	var packed: PackedScene
+	if GLB23_PATHS.has(model_id):
+		# Lazy load so the extra models cost nothing until first used.
+		packed = load(String(GLB23_PATHS[model_id])) as PackedScene
+	else:
+		packed = MODEL_SCENES[model_id] as PackedScene
 	var instance := packed.instantiate() as Node3D
-	if model_id == "dena":
+	if GLB23_PATHS.has(model_id):
+		TrafficMaterials.apply_to(instance, model_id, TrafficMaterials.WHITE_PAINT)
+	elif model_id == "dena":
 		# The Dena is the player car model; its own material set is reused.
 		var helper := instance.find_child("collider", true, false)
 		if helper != null:

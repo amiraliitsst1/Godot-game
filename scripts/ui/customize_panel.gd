@@ -11,7 +11,7 @@ signal notice(text: String, ok: bool)
 const TABS: Array = [
 	["engine", "موتور"], ["accel", "شتاب"], ["handling", "کنترل"],
 	["brakes", "ترمز"], ["stability", "پایداری"],
-	["color", "رنگ بدنه"], ["rims", "رینگ"],
+	["color", "رنگ بدنه"], ["rims", "رینگ"], ["exhaust", "منبع"],
 ]
 const PANEL_WIDTH := 364.0
 
@@ -22,6 +22,9 @@ var _tab_buttons: Dictionary = {}
 var _content: VBoxContainer
 ## Unowned colour or rim being previewed, waiting for the second tap.
 var _pending := -1
+## Short rev played when an exhaust is tapped.
+var _preview: AudioStreamPlayer
+var _preview_tween: Tween
 
 
 func _ready() -> void:
@@ -34,12 +37,12 @@ func _ready() -> void:
 	# Right-to-left: tabs on the right, details panel on the left.
 	var tabs := VBoxContainer.new()
 	tabs.layout_direction = Control.LAYOUT_DIRECTION_RTL
-	tabs.add_theme_constant_override("separation", 8)
+	tabs.add_theme_constant_override("separation", 7)
 	add_child(tabs)
 	tabs.position = Vector2(screen.x - 230.0 - 28.0 - safe.z, 116.0 + safe.y)
 	for entry in TABS:
 		var tab_id := String(entry[0])
-		var button := UiTheme.button("Tab_" + tab_id, String(entry[1]), "dark", Vector2(230, 68))
+		var button := UiTheme.button("Tab_" + tab_id, String(entry[1]), "dark", Vector2(230, 62))
 		button.add_theme_font_size_override("font_size", 22)
 		button.pressed.connect(_switch_tab.bind(tab_id))
 		tabs.add_child(button)
@@ -70,6 +73,16 @@ func _ready() -> void:
 	finish.offset_right = finish.offset_left
 	finish.offset_top = 22.0 + safe.y
 	finish.offset_bottom = finish.offset_top
+
+	_preview = AudioStreamPlayer.new()
+	_preview.name = "ExhaustPreviewPlayer"
+	add_child(_preview)
+
+
+func _exit_tree() -> void:
+	_stop_preview()
+	if _preview != null:
+		_preview.stream = null
 
 
 func open(id: String, model: Node3D) -> void:
@@ -109,6 +122,8 @@ func _show_tab(tab_id: String) -> void:
 		_build_colors()
 	elif tab_id == "rims":
 		_build_rims()
+	elif tab_id == "exhaust":
+		_build_exhaust()
 	else:
 		_build_upgrade(tab_id)
 
@@ -284,3 +299,59 @@ func _repaint() -> void:
 		return
 	CarCatalog.paint(_model, _id, _pending if _tab == "color" else -1)
 	CarCatalog.paint_rims(_model, _id, _pending if _tab == "rims" else -1)
+
+
+# --- Exhaust ---------------------------------------------------------------
+
+## «فابریک» or «منبع اسپرت» for this car; the chosen one is lit orange.
+## A tap saves at once and plays a short rev of that exhaust.
+func _build_exhaust() -> void:
+	var chosen := CarCatalog.exhaust_index(_id)
+	for i in CarCatalog.EXHAUSTS.size():
+		var label := ("✓ " if i == chosen else "") + CarCatalog.EXHAUSTS[i]
+		var button := UiTheme.button("ExhaustButton%d" % i, label,
+				"orange" if i == chosen else "dark", Vector2(PANEL_WIDTH, 92))
+		button.add_theme_font_size_override("font_size", 30)
+		button.pressed.connect(_pick_exhaust.bind(i))
+		_content.add_child(button)
+	_content.add_child(UiTheme.label("برای شنیدن صدا، روی هر کدام بزن", 18, UiTheme.MUTED, false))
+
+
+func _pick_exhaust(index: int) -> void:
+	CarCatalog.set_exhaust(_id, index)
+	_play_preview(index)
+	# Deferred: this rebuilds the button that is being pressed.
+	_show_tab.call_deferred(_tab)
+
+
+## A ~1.2 s rev: the mid layer of the chosen exhaust, pitch sweeping up
+## and settling back, then silence. Re-tapping restarts it cleanly.
+func _play_preview(index: int) -> void:
+	_stop_preview()
+	var stream: AudioStream = EngineAudio.EXHAUST_STREAMS[index][1]
+	var loop := stream.duplicate() as AudioStreamWAV
+	if loop != null:
+		loop.loop_mode = AudioStreamWAV.LOOP_FORWARD
+		loop.loop_begin = 0
+		loop.loop_end = int(round(loop.get_length() * float(loop.mix_rate)))
+		_preview.stream = loop
+	else:
+		_preview.stream = stream
+	_preview.pitch_scale = 0.55
+	_preview.volume_db = -8.0
+	_preview.play(0.0)
+	_preview_tween = create_tween()
+	_preview_tween.tween_property(_preview, "pitch_scale", 1.25, 0.65) \
+			.set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	_preview_tween.tween_property(_preview, "pitch_scale", 0.75, 0.45) \
+			.set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN_OUT)
+	_preview_tween.parallel().tween_property(_preview, "volume_db", -34.0, 0.45)
+	_preview_tween.tween_callback(_stop_preview)
+
+
+func _stop_preview() -> void:
+	if _preview_tween != null and _preview_tween.is_valid():
+		_preview_tween.kill()
+	_preview_tween = null
+	if _preview != null and _preview.playing:
+		_preview.stop()

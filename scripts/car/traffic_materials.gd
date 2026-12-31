@@ -19,6 +19,8 @@ const BODY_KEYS := {
 	"405slx": "body",
 	"L90": "body",
 	"saipa nasim": "07 - Default",
+	"t_samand": "paint_white", "t_tara": "paint_white", "t_shahin": "paint_white",
+	"t_quik": "paint_white", "t_tiba": "paint_white", "t_saba": "paint_white",
 }
 ## A model id that reuses the materials of another model: the police car is an
 ## L90 and the blue Nissan is the Zamyad pickup (the Iranian Nissan).
@@ -260,6 +262,8 @@ static func _paint(model_id: String, color: Color) -> StandardMaterial3D:
 	# Keep the original material name of this model, so a later call can find
 	# the body surface again when the paint colour changes.
 	material.resource_name = String(BODY_KEYS.get(model_id, "body"))
+	if model_id.begins_with("t_"):
+		material.cull_mode = BaseMaterial3D.CULL_DISABLED
 	_paint_materials[cache_key] = material
 	return material
 

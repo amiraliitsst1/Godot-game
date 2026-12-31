@@ -89,7 +89,7 @@ static func can_pay(price: int) -> bool:
 
 
 static func owns_car(id: String) -> bool:
-	return is_developer() or id == CarCatalog.STARTER_ID or bool(get_value("cars", id, false))
+	return is_developer() or id == CarCatalog.STARTER_ID or car_price(id) == 0 or bool(get_value("cars", id, false))
 
 
 static func car_price(id: String) -> int:

@@ -16,7 +16,8 @@ func _ready() -> void:
 	if _engine != null:
 		var car := CarCatalog.get_car(id)
 		var top_scale := float(car["speed"]) * (1.0 + 0.04 * float(upgrades["engine"]))
-		_engine.apply_car(float(car["pitch"]), float(car["volume_db"]), top_scale)
+		_engine.apply_car(float(car["pitch"]), float(car["volume_db"]), top_scale,
+				CarCatalog.exhaust_index(id))
 
 
 ## Scales this car's settings to one garage car and its upgrade levels (see
