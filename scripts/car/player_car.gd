@@ -119,6 +119,7 @@ func _simulate(delta: float) -> void:
 	# mind mid lane-change: answer much faster until the sideways motion
 	# is arrested and the car is heading back to its own lane.
 	_counter_steering = steer_input * _velocity.x < -1.0 and _forward_speed > 3.0
+	_update_lane_commitment(steer_input, delta)
 	_update_steering(steer_input, delta)
 	_update_yaw(grip, delta)
 	var turn := _crash_turn * (1.0 - exp(-6.0 * delta))
@@ -361,7 +362,13 @@ func _update_yaw(grip: float, delta: float) -> void:
 		var heading := wrapf(_yaw, -PI, PI)
 		var steering_released := absf(_steer_input) < 0.05 and _forward_speed > 3.0
 		var facing_forward := absf(heading) < PI * 0.5
-		if steering_released and facing_forward:
+		if steering_released and facing_forward and _commit_dir != 0.0:
+			# Released mid lane-change: keep gliding toward the target lane
+			# and only straighten once the car has arrived there.
+			var dx := _commit_target_x - global_position.x
+			var desired_yaw := -clampf(dx * 0.09, -0.15, 0.15)
+			target = clampf((desired_yaw - heading) * 3.2, -limit, limit)
+		elif steering_released and facing_forward:
 			# Self-aligning: critically damped return to the road. The heading
 			# comes back without overshoot or shaking, and the tyres limit how
 			# hard the car turns back so it never snaps.
@@ -488,3 +495,30 @@ func reset_driver_controls() -> void:
 func set_gearbox_manual(manual: bool) -> void:
 	if _engine != null:
 		_engine.set_manual_gear(manual)
+
+
+func _update_lane_commitment(steer_input: float, delta: float) -> void:
+	if _forward_speed < 3.0:
+		_commit_dir = 0.0
+		_commit_hold = 0.0
+		return
+	if absf(steer_input) > 0.5:
+		var dir := signf(steer_input)
+		if _commit_dir != 0.0 and dir != _commit_dir:
+			# Counter-steering: the driver changed their mind.
+			_commit_dir = 0.0
+			_commit_hold = 0.0
+		if _commit_hold == 0.0:
+			_commit_start_x = global_position.x
+		_commit_hold += delta
+		if _commit_hold > 0.15 and _commit_dir == 0.0:
+			_commit_dir = dir
+			_commit_target_x = clampf(_commit_start_x + dir * 3.5, -5.25, 5.25)
+			_commit_time = 0.0
+	elif absf(steer_input) < 0.05:
+		_commit_hold = 0.0
+	if _commit_dir != 0.0:
+		_commit_time += delta
+		var dx := _commit_target_x - global_position.x
+		if absf(dx) < 0.30 or dx * _commit_dir < 0.0 or _commit_time > 2.2:
+			_commit_dir = 0.0
