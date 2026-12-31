@@ -4,7 +4,7 @@ extends RefCounted
 ## material group, so a whole car needs one MeshInstance3D per group instead of
 ## the 13-29 separate mesh nodes of the imported FBX. Every car of the same
 ## model shares the merged mesh; only the paint material differs per car.
-## The police car is a Peugeot 405 with the police kit of PoliceCarKit.
+## The police car is the Samand with the police kit of PoliceCarKit.
 
 const MODEL_SCENES := {
 	"132": preload("res://assets/models/traffic/132.FBX"),
@@ -13,7 +13,7 @@ const MODEL_SCENES := {
 	"L90": preload("res://assets/models/traffic/L90.FBX"),
 	"saipa nasim": preload("res://assets/models/traffic/saipa nasim.FBX"),
 	"zamyad": preload("res://assets/models/traffic/zamyad.FBX"),
-	"police": preload("res://assets/models/traffic/405slx.FBX"),
+	"police": preload("res://assets/models/traffic/samand.glb"),
 	# The blue Nissan is the same textured pickup in its classic blue.
 	"nissan": preload("res://assets/models/traffic/zamyad.FBX"),
 	"dena": preload("res://assets/models/car/dena-shop.FBX"),

@@ -1,23 +1,23 @@
 class_name PoliceCarKit
 extends Node3D
-## Iranian traffic police (پلیس راهور) parts on the police Peugeot 405: white
-## "پلیس راهور" and a gold badge on the green side band (the band itself is part
-## of the body paint, see TrafficMaterials), green plates and a roof light bar
-## with red, white and blue sections. It is a child of TrafficCar and only
-## changes how the car looks; driving and collisions stay the same.
+## Iranian traffic police (پلیس راهور) parts on the police Samand: green
+## plates, a roof light bar with red, white and blue sections and an antenna.
+## The green band, lettering and badge are part of the body texture, see
+## TrafficMaterials. It is a child of TrafficCar and only changes how the car
+## looks; driving and collisions stay the same.
 
 const FONT: Font = preload("res://assets/fonts/Vazirmatn-Bold.ttf")
 const PLATE_GREEN := Color(0.03, 0.40, 0.22)
 ## Seconds between the two light bar flashes.
 const FLASH_TIME := 0.22
-## Positions measured on the 405 body. The car front is toward -Z here.
-const DOOR_X := 0.824
-const FRONT_PLATE_Z := -2.219
-const REAR_PLATE_Z := 2.214
+## Positions measured on the Samand. The car front is toward -Z here.
+const FRONT_PLATE := Vector3(0.0, 0.442, -2.253)
+const REAR_PLATE := Vector3(0.0, 0.766, 2.120)
+const BAR_Z := 0.20
+const BAR_Y := 1.535
 
 static var _white: StandardMaterial3D
 static var _base: StandardMaterial3D
-static var _gold: StandardMaterial3D
 static var _green: StandardMaterial3D
 static var _plate_blue: StandardMaterial3D
 static var _blue_on: StandardMaterial3D
@@ -27,6 +27,8 @@ static var _red_off: StandardMaterial3D
 
 var _blue: MeshInstance3D
 var _red: MeshInstance3D
+var _blue_end: MeshInstance3D
+var _red_end: MeshInstance3D
 var _clock := 0.0
 var _tick := false
 
@@ -46,37 +48,37 @@ static func apply(car: Node3D, model_id: String) -> void:
 
 func _ready() -> void:
 	_make_materials()
-	for side in [-1.0, 1.0]:
-		var yaw: float = side * PI * 0.5
-		var text := _label("پلیس راهور", 96, 0.0017, Color.WHITE)
-		text.position = Vector3(side * DOOR_X, 0.70, 0.02)
-		text.rotation.y = yaw
-		# The badge sits on the front door, ahead of the text.
-		var center := Vector3(side * (DOOR_X - 0.006), 0.70, -0.64)
-		_disc(_gold, center, 0.085, 0.012)
-		_disc(_green, center + Vector3(side * 0.003, 0.0, 0.0), 0.062, 0.012)
-		_disc(_gold, center + Vector3(side * 0.006, 0.0, 0.0), 0.034, 0.012)
-	_plate(FRONT_PLATE_Z, PI)
-	_plate(REAR_PLATE_Z, 0.0)
+	_plate(FRONT_PLATE, PI)
+	_plate(REAR_PLATE, 0.0)
 	# Roof light bar on two feet: red (car's right), white, blue.
-	for x in [-0.40, 0.40]:
-		_box(self, _base, Vector3(x, 1.41, 0.30), Vector3(0.06, 0.08, 0.14))
-	_box(self, _base, Vector3(0.0, 1.455, 0.30), Vector3(1.10, 0.03, 0.26))
-	_blue = _box(self, _blue_off, Vector3(-0.36, 1.53, 0.30), Vector3(0.38, 0.12, 0.23))
-	_box(self, _white, Vector3(0.0, 1.53, 0.30), Vector3(0.34, 0.11, 0.22))
-	_red = _box(self, _red_off, Vector3(0.36, 1.53, 0.30), Vector3(0.38, 0.12, 0.23))
+	for x in [-0.45, 0.45]:
+		_box(self, _base, Vector3(x, BAR_Y - 0.10, BAR_Z), Vector3(0.09, 0.08, 0.17))
+	_box(self, _base, Vector3(0.0, BAR_Y - 0.06, BAR_Z), Vector3(1.20, 0.035, 0.25))
+	_blue = _box(self, _blue_off, Vector3(-0.415, BAR_Y, BAR_Z), Vector3(0.37, 0.13, 0.24))
+	_box(self, _white, Vector3(0.0, BAR_Y - 0.008, BAR_Z), Vector3(0.46, 0.11, 0.21))
+	_red = _box(self, _red_off, Vector3(0.415, BAR_Y, BAR_Z), Vector3(0.37, 0.13, 0.24))
+	# Rounded ends of the two lamps.
+	for side in [-1.0, 1.0]:
+		var end := _cylinder(self, _blue_off if side < 0.0 else _red_off,
+				Vector3(side * 0.60, BAR_Y, BAR_Z), 0.12, 0.13)
+		if side < 0.0:
+			_blue_end = end
+		else:
+			_red_end = end
+	var antenna := _cylinder(self, _base, Vector3(-0.30, 1.56, 0.72), 0.006, 0.42)
+	antenna.rotation.x = 0.75
 	_apply_flash()
 
 
 ## A police plate: green with a blue strip on the left and a white letter.
 ## yaw turns its face outward.
-func _plate(z: float, yaw: float) -> void:
+func _plate(center: Vector3, yaw: float) -> void:
 	var plate := Node3D.new()
-	plate.position = Vector3(0.0, 0.49, z)
+	plate.position = center
 	plate.rotation.y = yaw
 	add_child(plate)
-	_box(plate, _green, Vector3.ZERO, Vector3(0.52, 0.12, 0.008))
-	_box(plate, _plate_blue, Vector3(-0.232, 0.0, 0.002), Vector3(0.056, 0.12, 0.008))
+	_box(plate, _green, Vector3.ZERO, Vector3(0.56, 0.132, 0.008))
+	_box(plate, _plate_blue, Vector3(-0.252, 0.0, 0.002), Vector3(0.056, 0.132, 0.008))
 	var letter := _label("پ", 72, 0.0014, Color.WHITE)
 	letter.reparent(plate, false)
 	letter.position = Vector3(0.09, 0.008, 0.008)
@@ -99,22 +101,21 @@ func _label(value: String, size: int, pixel: float, color: Color) -> Label3D:
 	return label
 
 
-## A flat round piece facing sideways, for the door badge.
-func _disc(material: Material, center: Vector3, radius: float, depth: float) -> void:
+func _cylinder(parent: Node3D, material: Material, center: Vector3, radius: float, height: float) -> MeshInstance3D:
 	var mesh := CylinderMesh.new()
 	mesh.top_radius = radius
 	mesh.bottom_radius = radius
-	mesh.height = depth
-	mesh.radial_segments = 20
+	mesh.height = height
+	mesh.radial_segments = 16
 	mesh.rings = 0
 	mesh.material = material
 	var node := MeshInstance3D.new()
 	node.mesh = mesh
 	node.position = center
-	node.rotation.z = PI * 0.5
 	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	node.visibility_range_end = 120.0
-	add_child(node)
+	node.visibility_range_end = 220.0
+	parent.add_child(node)
+	return node
 
 
 func _process(delta: float) -> void:
@@ -131,6 +132,9 @@ func _apply_flash() -> void:
 		return
 	_blue.material_override = _blue_on if _tick else _blue_off
 	_red.material_override = _red_off if _tick else _red_on
+	if _blue_end != null:
+		_blue_end.material_override = _blue.material_override
+		_red_end.material_override = _red.material_override
 
 
 func _box(parent: Node3D, material: Material, center: Vector3, size: Vector3) -> MeshInstance3D:
@@ -151,7 +155,6 @@ static func _make_materials() -> void:
 		return
 	_white = _flat(Color(0.82, 0.84, 0.86))
 	_base = _flat(Color(0.06, 0.06, 0.07))
-	_gold = _flat(Color(0.83, 0.66, 0.22))
 	_green = _flat(PLATE_GREEN)
 	_plate_blue = _flat(Color(0.05, 0.18, 0.60))
 	_blue_off = _flat(Color(0.03, 0.18, 0.55))

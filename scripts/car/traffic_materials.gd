@@ -22,7 +22,7 @@ const BODY_KEYS := {
 }
 ## A model id that reuses the materials of another model: the police car is an
 ## L90 and the blue Nissan is the Zamyad pickup (the Iranian Nissan).
-const MODEL_ALIAS := {"police": "405slx", "nissan": "zamyad"}
+const MODEL_ALIAS := {"nissan": "zamyad"}
 
 ## Realistic car paint colours: [colour, metallic, roughness].
 ## White, silver, grey and black are more common in traffic (see PALETTE_WEIGHTS).
@@ -102,46 +102,31 @@ void fragment() {
 }
 """
 
+## The police car is the Samand. Its body texture is baked for its own UV
+## layout: white paint with the green Rahvar band, lettering and badge.
+const TEX_POLICE_BODY: Texture2D = preload("res://assets/models/traffic/samand_police_body.png")
+
+## Plain surfaces of the police Samand: [colour, metallic, roughness].
+const POLICE_SURFACES := {
+	"03 - Default": [Color(0.03, 0.03, 0.035), 0.0, 0.55],
+	"08 - Default": [Color(0.06, 0.06, 0.065), 0.0, 0.45],
+	"07 - Default": [Color(0.04, 0.05, 0.06), 0.2, 0.06],
+	"09 - Default": [Color(0.02, 0.02, 0.025), 0.0, 0.10],
+	"11 - Default": [Color(0.09, 0.09, 0.095), 0.0, 0.75],
+	"13 - Default": [Color(0.55, 0.57, 0.60), 0.6, 0.30],
+	"Material #0": [Color(0.12, 0.12, 0.13), 0.0, 0.45],
+	"10 - Default": [Color(0.86, 0.88, 0.90), 0.35, 0.16],
+	"15 - Default": [Color(0.95, 0.52, 0.05), 0.0, 0.20],
+	"20 - 3Default": [Color(0.025, 0.025, 0.027), 0.0, 0.85],
+	"14 - 3Default": [Color(0.86, 0.87, 0.89), 0.2, 0.28],
+	"24 - 3Default": [Color(0.07, 0.07, 0.075), 0.0, 0.60],
+	"21 - Default": [Color(0.06, 0.06, 0.065), 0.0, 0.45],
+}
+
 static var _materials: Dictionary = {}
 static var _paint_materials: Dictionary = {}
 static var _livery_materials: Dictionary = {}
 static var _livery_shader: Shader = null
-static var _police_material: ShaderMaterial = null
-
-## Traffic police body: white paint with a wide green band along both sides.
-## Model space of the FBX: front toward +Z, so "back" grows toward the tail.
-## The band follows the body surface: it rises from a point behind the front
-## headlight to just under the windows and ends slanted before the tail light.
-const POLICE_SHADER_CODE := """shader_type spatial;
-render_mode blend_mix, depth_draw_opaque, cull_back, diffuse_burley, specular_schlick_ggx;
-
-uniform vec3 white_color : source_color;
-uniform vec3 green_color : source_color;
-
-varying vec3 local_position;
-varying vec3 local_normal;
-
-void vertex() {
-	local_position = VERTEX;
-	local_normal = NORMAL;
-}
-
-void fragment() {
-	float back = -local_position.z;
-	float y = local_position.y;
-	float side = step(0.45, abs(normalize(local_normal).x));
-	float top = mix(0.66, 0.91, clamp((back + 1.95) / 1.0, 0.0, 1.0));
-	float band = side * step(0.47, y) * step(y, top)
-			* step(-1.95 + (top - y) * 0.9, back)
-			* step(back, 1.78 + (y - 0.47) * 0.5);
-	ALBEDO = mix(white_color, green_color, band);
-	METALLIC = 0.1;
-	ROUGHNESS = 0.24;
-	SPECULAR = 0.55;
-	CLEARCOAT = 1.0;
-	CLEARCOAT_ROUGHNESS = 0.04;
-}
-"""
 
 
 ## Applies the tuned materials to every MeshInstance3D below root.
@@ -205,7 +190,7 @@ static func _paint_params(color: Color) -> Array:
 static func _hide_helper_nodes(root: Node, model_id: String) -> void:
 	# The 405 SLX archive contains a large box mesh named "collider" that is a
 	# collision helper, not part of the car. It hides the real car, so hide it.
-	if String(MODEL_ALIAS.get(model_id, model_id)) == "405slx":
+	if model_id == "405slx":
 		var helper := root.find_child("collider", true, false) as MeshInstance3D
 		if helper != null:
 			helper.visible = false
@@ -214,9 +199,9 @@ static func _hide_helper_nodes(root: Node, model_id: String) -> void:
 static func _get_material(model_id: String, key: String, body_color: Color) -> Material:
 	if model_id == "dena":
 		return _dena_material(key, body_color)
-	# The police car has its own body paint: white with a green side band.
-	if model_id == "police" and key == String(BODY_KEYS["405slx"]):
-		return _police_paint()
+	# The police Samand has its own material set, whatever paint is asked for.
+	if model_id == "police":
+		return _police_material(key)
 	model_id = String(MODEL_ALIAS.get(model_id, model_id))
 	if BODY_KEYS.has(model_id) and key == String(BODY_KEYS[model_id]):
 		return _paint(model_id, body_color)
@@ -232,17 +217,33 @@ static func _get_material(model_id: String, key: String, body_color: Color) -> M
 	return material
 
 
-static func _police_paint() -> ShaderMaterial:
-	if _police_material == null:
-		var shader := Shader.new()
-		shader.code = POLICE_SHADER_CODE
-		_police_material = ShaderMaterial.new()
-		_police_material.shader = shader
-		_police_material.set_shader_parameter("white_color", WHITE_PAINT)
-		_police_material.set_shader_parameter("green_color", Color(0.02, 0.29, 0.20))
-		# Same surface name as the 405 paint, so repainting finds it again.
-		_police_material.resource_name = String(BODY_KEYS["405slx"])
-	return _police_material
+## Surfaces of the police Samand that need tuning. The tail lamps keep their
+## own textured materials from the model (null).
+static func _police_material(key: String) -> Material:
+	var cache_key := "police|" + key
+	if _materials.has(cache_key):
+		return _materials[cache_key] as Material
+	var material: StandardMaterial3D = null
+	if key == "02 - Default":
+		material = _base(Color.WHITE, 0.24)
+		material.albedo_texture = TEX_POLICE_BODY
+		material.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+		material.albedo_color = Color(0.90, 0.91, 0.92)
+		material.metallic = 0.1
+		material.clearcoat_enabled = true
+		material.clearcoat = 1.0
+		material.clearcoat_roughness = 0.04
+	elif key == "04 - Default":
+		material = _base(Color(0.9, 0.95, 1.0, 0.18), 0.05)
+		material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	elif POLICE_SURFACES.has(key):
+		var look: Array = POLICE_SURFACES[key]
+		material = _base(look[0], float(look[2]))
+		material.metallic = look[1]
+	if material != null:
+		material.resource_name = key
+	_materials[cache_key] = material
+	return material
 
 
 static func _paint(model_id: String, color: Color) -> StandardMaterial3D:

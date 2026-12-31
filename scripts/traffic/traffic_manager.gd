@@ -2,7 +2,7 @@ class_name TrafficManager
 extends "res://scripts/traffic/traffic_manager_base.gd"
 ## Traffic spawning, pooling, collisions and settings. Lane-change and pothole helpers live in traffic_manager_base.gd.
 
-## Share of new traffic cars that are traffic police cars (پلیس راهور, a 405 in police colours).
+## Share of new traffic cars that are traffic police cars (پلیس راهور, a Samand in police colours).
 const POLICE_SHARE := 0.07
 const POLICE_MODEL := "police"
 
