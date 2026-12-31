@@ -84,6 +84,10 @@ func _simulate(delta: float) -> void:
 	_brake_raw = _move_pedal(_brake_raw, brake, delta)
 	_throttle = _smooth01(_throttle_raw)
 	_brake = _smooth01(_brake_raw)
+	# Brake priority: with both pedals down the engine stops fighting the
+	# brakes, so braking into a gap is predictable. The raw throttle is
+	# kept, so lifting off the brake brings the power straight back.
+	_throttle *= 1.0 - _brake
 	var grip := tyre_grip * _surface_factor()
 
 	if absf(steer_input) > 0.5:
@@ -308,9 +312,11 @@ func _update_steering(steer_input: float, delta: float) -> void:
 	if absf(steer_input) < 0.01 or steer_input * _steer_input < 0.0:
 		rate = steer_return_rate
 	_steer_input = move_toward(_steer_input, steer_input, rate * delta)
-	# S-curve on the input: the front wheels leave centre, reach full lock and
-	# come back to straight with zero steering speed at both ends. No jump.
-	_steer = _smooth01(_steer_input) * _steer_limit(_forward_speed)
+	# Mostly an S-curve, blended with a little straight-line input: the front
+	# wheels bite as soon as a steering button is touched, then still ease
+	# into full lock and back to centre without a jump.
+	var shaped := lerpf(_steer_input, _smooth01(_steer_input), 0.65)
+	_steer = shaped * _steer_limit(_forward_speed)
 
 
 ## The body turns toward what the steering asks for with a very short delay,
@@ -392,6 +398,12 @@ func _apply_engine(v_forward: float, delta: float) -> float:
 			v_forward = maxf(v_forward - reverse_acceleration * _brake * delta, -max_reverse_speed)
 
 	var slowing := resistance
+	if v_forward > 0.0:
+		# Hard cornering scrubs speed off through the tyres. Gentle lane
+		# changes cost almost nothing; held full lock at speed costs about
+		# 0.9 m/s^2, so straightening up is how speed is kept.
+		var lat_accel := absf(v_forward * _yaw_rate)
+		slowing += cornering_scrub * lat_accel * lat_accel
 	if _throttle <= 0.0:
 		slowing += engine_braking + engine_braking_per_speed * speed
 	v_forward = move_toward(v_forward, 0.0, slowing * delta)

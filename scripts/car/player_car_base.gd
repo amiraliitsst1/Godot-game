@@ -46,9 +46,14 @@ extends Node3D
 @export var cornering_low_speed: float = 17.0
 @export var cornering_high_speed: float = 16.0
 ## How fast the steering input builds and returns (full lock per second).
-## Full lock takes about 0.17 s, full return about 0.13 s.
-@export var steer_rate: float = 7.0
-@export var steer_return_rate: float = 10.0
+## Full lock takes about 0.13 s, full return about 0.09 s, so a quick
+## counter-steer in traffic answers at once without feeling twitchy.
+@export var steer_rate: float = 7.5
+@export var steer_return_rate: float = 11.0
+## Speed scrubbed off by hard cornering: deceleration grows with the square
+## of the sideways acceleration, so clean lines keep their speed and
+## constant full-lock weaving slowly bleeds it away.
+@export var cornering_scrub: float = 0.0035
 ## Time the body needs to start turning, at low and high speed (seconds).
 @export var yaw_response_low: float = 0.05
 @export var yaw_response_high: float = 0.07
