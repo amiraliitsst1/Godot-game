@@ -323,14 +323,83 @@ func _drive_units(delta: float) -> void:
 		var heading := atan2(-side_speed, maxf(unit.speed, 6.0))
 		unit.rotation.y = lerp_angle(unit.rotation.y, heading, 1.0 - exp(-6.0 * delta))
 
-		# Contact: a firm nudge, then the unit backs off for a moment.
-		var dx := player_pos.x - unit.position.x
-		var dz := player_pos.z - unit.position.z
-		if absf(dx) < 1.85 and absf(dz) < 4.5 and _unit_cooldown[i] <= 0.0:
-			_unit_cooldown[i] = 1.2
-			unit.speed = maxf(unit.speed - 4.0, 0.0)
-			_player.apply_collision_impulse(Vector2(signf(dx) * 2.4, 1.6))
-			message.emit("پلیس بهت کوبید! 🚔")
+		_collide_with_player(unit, i, side_speed)
+		_separate_from_traffic(unit)
+		player_pos = _player.global_position
+
+
+## Solid collision between a police unit and the player: the bodies push
+## each other apart and exchange velocity, so neither can pass through the
+## other. A police hit never ends the run by itself; only a traffic crash
+## does that, and being caught is the slow-speed bust meter.
+func _collide_with_player(unit: TrafficCar, index: int, side_speed: float) -> void:
+	var player_pos := _player.global_position
+	var dx := player_pos.x - unit.position.x
+	var dz := player_pos.z - unit.position.z
+	var half_x := _player.half_width + unit.half_width
+	var half_z := _player.half_length + unit.half_length
+	var overlap_x := half_x - absf(dx)
+	var overlap_z := half_z - absf(dz)
+	if overlap_x <= 0.0 or overlap_z <= 0.0:
+		return
+
+	# Separate along the shallower axis, sharing the push between the cars.
+	var normal := Vector2.ZERO
+	if overlap_x < overlap_z:
+		var sign_x := 1.0 if dx >= 0.0 else -1.0
+		normal = Vector2(sign_x, 0.0)
+		_player.global_position.x += sign_x * overlap_x * 0.45
+		_player.clamp_to_road()
+		unit.position.x = clampf(_player.global_position.x - sign_x * half_x, -7.4, 7.4)
+	else:
+		var sign_z := 1.0 if dz >= 0.0 else -1.0
+		normal = Vector2(0.0, sign_z)
+		_player.global_position.z += sign_z * overlap_z * 0.45
+		unit.position.z = _player.global_position.z - sign_z * half_z
+
+	# Exchange velocity along the normal when the cars move into each other.
+	var unit_velocity := Vector2(side_speed, -unit.speed)
+	var relative := _player.get_planar_velocity() - unit_velocity
+	var normal_speed := relative.dot(normal)
+	if normal_speed >= 0.0:
+		return
+	_player.apply_collision_impulse(-normal * normal_speed * 0.6)
+	var unit_delta := normal * normal_speed * 0.6
+	unit.speed = clampf(unit.speed - unit_delta.y, 0.0, UNIT_TOP_SPEED)
+	unit.yaw_kick = clampf(unit.yaw_kick - unit_delta.x * 0.03, -0.25, 0.25)
+
+	var impact := -normal_speed
+	if impact > 1.5 and _unit_cooldown[index] <= 0.0:
+		_unit_cooldown[index] = 1.2
+		_player.apply_crash_deflection(
+				Vector2(clampf(-dx / half_x, -1.0, 1.0), clampf(-dz / half_z, -1.0, 1.0)),
+				normal, clampf(impact / 14.0, 0.1, 0.7))
+		message.emit("پلیس بهت کوبید! 🚔")
+
+
+## A unit never ghosts through traffic either: it is pushed out of any
+## traffic car it overlaps and loses speed in a rear-end touch. The traffic
+## car itself is left alone, so this never triggers a traffic crash.
+func _separate_from_traffic(unit: TrafficCar) -> void:
+	for car in _traffic.get_active_cars():
+		var dx := unit.position.x - car.position.x
+		var dz := unit.position.z - car.position.z
+		var half_x := unit.half_width + car.half_width
+		var half_z := unit.half_length + car.half_length
+		var overlap_x := half_x - absf(dx)
+		var overlap_z := half_z - absf(dz)
+		if overlap_x <= 0.0 or overlap_z <= 0.0:
+			continue
+		if overlap_x < overlap_z:
+			var sign_x := 1.0 if dx >= 0.0 else -1.0
+			unit.position.x = clampf(car.position.x + sign_x * half_x, -7.4, 7.4)
+			unit.yaw_kick = clampf(unit.yaw_kick + sign_x * 0.05, -0.25, 0.25)
+		else:
+			var sign_z := 1.0 if dz >= 0.0 else -1.0
+			unit.position.z = car.position.z + sign_z * half_z
+			if sign_z > 0.0:
+				# Rear-ended the traffic car: match its speed.
+				unit.speed = minf(unit.speed, maxf(car.speed, 0.0))
 
 
 ## Siren volume follows the nearest unit; pitch rises as it closes in.
