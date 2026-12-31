@@ -71,6 +71,8 @@ func _process(_delta: float) -> void:
 		# The front edge of the segment (its smallest Z) is behind the player.
 		if segment.position.z - segment_length * 0.5 > player_z + recycle_behind:
 			segment.position.z -= segment_count * segment_length
+		elif segment.position.z + segment_length * 0.5 < player_z - recycle_behind:
+			segment.position.z += segment_count * segment_length
 
 
 ## X position of the centre of a lane. Lane 0 is the left lane.

@@ -102,6 +102,7 @@ var half_width := 0.9
 var half_length := 2.0
 var mass := 1200.0
 var speed := 0.0
+var lateral_speed := 0.0
 var accel := 0.0
 var cruise_speed := 0.0
 ## Centre X of the lane the car is in, or is moving into.
@@ -409,7 +410,8 @@ func drive(delta: float, wanted_accel: float) -> void:
 	position.z += float(direction) * travel
 
 	# Face the direction of travel.
-	var lateral := (position.x - old_x) / delta
+	var lateral := (position.x - old_x) / maxf(delta, 0.0001)
+	lateral_speed = lateral
 	var heading := atan2(-lateral, -float(direction) * maxf(speed, 6.0))
 	rotation.y = lerp_angle(rotation.y, heading + yaw_kick, 1.0 - exp(-8.0 * delta))
 	yaw_kick = move_toward(yaw_kick, 0.0, 1.5 * delta)
@@ -472,7 +474,7 @@ func _set_lamps(side: float, all: bool) -> void:
 
 ## Current velocity on the road plane as Vector2(world X, world Z) in m/s.
 func get_velocity_xz() -> Vector2:
-	return Vector2(0.0, get_vz())
+	return Vector2(lateral_speed, get_vz())
 
 
 ## Applies a velocity change Vector2(world X, world Z) from a collision.

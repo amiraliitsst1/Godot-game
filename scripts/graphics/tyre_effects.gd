@@ -35,7 +35,7 @@ func _ready() -> void:
 	node.multimesh = _marks
 	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	# The instances travel with the car, far from where the node is.
-	node.custom_aabb = AABB(Vector3(-20, -1, -100000), Vector3(40, 2, 200000))
+	node.custom_aabb = AABB(Vector3(-20, -1, -10000000), Vector3(40, 2, 20000000))
 	add_child(node)
 	for i in 2:
 		var smoke := _smoke_emitter()

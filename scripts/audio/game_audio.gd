@@ -62,6 +62,8 @@ func _process(delta: float) -> void:
 	_update_squeal(driving, delta)
 	_update_wind(driving, delta)
 	if not driving:
+		if _horn.playing:
+			_horn.stop()
 		_ahead.clear()
 		return
 	var speed := _player.get_forward_speed()
@@ -161,6 +163,7 @@ func _update_squeal(driving: bool, delta: float) -> void:
 	if driving and _player.get_forward_speed() > 14.0:
 		if Input.is_action_pressed("brake"):
 			amount = clampf((-_player.get_long_accel() - 6.0) / 5.0, 0.0, 1.0)
+		amount = maxf(amount, clampf((absf(_player.get_planar_velocity().x) - 3.0) / 4.0, 0.0, 1.0))
 	var target := amount * AudioSettings.get_effects_gain() * 0.35
 	var gain := move_toward(db_to_linear(_squeal.volume_db) if _squeal.playing else 0.0, target, delta * 2.0)
 	if gain <= 0.002:

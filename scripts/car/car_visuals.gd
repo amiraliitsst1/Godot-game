@@ -30,6 +30,8 @@ var _lamp_rear: Array[MeshInstance3D] = []
 var _lamp_left: Array[MeshInstance3D] = []
 var _lamp_right: Array[MeshInstance3D] = []
 var _lights_on := false
+var _brake_on := false
+var _wheel_base: Dictionary = {}
 
 
 func _ready() -> void:
@@ -43,6 +45,8 @@ func _ready() -> void:
 		_rear_wheels = _resolve([rear_left_wheel, rear_right_wheel])
 	if _front_wheels.size() < 2 or _rear_wheels.size() < 2:
 		push_warning("CarVisuals: some wheel nodes were not found. Check the wheel NodePaths.")
+	for wheel in _front_wheels + _rear_wheels:
+		_wheel_base[wheel] = wheel.transform.basis
 	_suspension = CarSuspension.new()
 	var all_wheels: Array[Node3D] = []
 	all_wheels.append_array(_front_wheels)
@@ -56,7 +60,6 @@ func _ready() -> void:
 		_damage.setup(self, _suspension.get_body())
 	_build_lamps()
 	last_load_ms = (Time.get_ticks_usec() - started) / 1000.0
-	print("[load] player car %s: %.1f ms" % [car_id, last_load_ms])
 
 
 ## Replaces the Dena Plus model with the car saved in the garage. Returns false
@@ -102,9 +105,9 @@ func update_wheels(speed: float, steer_angle: float, delta: float) -> void:
 	_roll_angle = wrapf(_roll_angle + speed / wheel_radius * delta, -PI, PI)
 	var steer_rotation := -steer_angle
 	for wheel in _front_wheels:
-		wheel.rotation = Vector3(_roll_angle, steer_rotation, 0.0)
+		wheel.transform.basis = _wheel_base.get(wheel, Basis.IDENTITY) * Basis.from_euler(Vector3(_roll_angle, steer_rotation, 0.0))
 	for wheel in _rear_wheels:
-		wheel.rotation = Vector3(_roll_angle, 0.0, 0.0)
+		wheel.transform.basis = _wheel_base.get(wheel, Basis.IDENTITY) * Basis.from_euler(Vector3(_roll_angle, 0.0, 0.0))
 	if _suspension != null:
 		_suspension.update(delta)
 	if _damage != null:
@@ -116,8 +119,10 @@ func set_lights(on: bool) -> void:
 	_lights_on = on
 	if _lights != null:
 		_lights.set_lights(on)
-	for lamp in _lamp_front + _lamp_rear:
+	for lamp in _lamp_front:
 		lamp.visible = on
+	for lamp in _lamp_rear:
+		lamp.visible = on or _brake_on
 
 
 ## Indicator lamps: side -1 left, +1 right, 0 off; hazards blink both.
@@ -172,6 +177,9 @@ func _lamp(at: Vector3, color: Color, box_size: Vector3) -> MeshInstance3D:
 
 ## Brightens the tail lamp LEDs while the brake pedal is pressed.
 func set_brake(on: bool) -> void:
+	_brake_on = on
+	for lamp in _lamp_rear:
+		lamp.visible = on or _lights_on
 	if _lights != null:
 		_lights.set_brake(on)
 

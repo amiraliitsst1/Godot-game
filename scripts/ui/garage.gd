@@ -57,6 +57,9 @@ func close() -> void:
 	if _root == null:
 		return
 	get_viewport().disable_3d = false
+	if _notice_tween != null and _notice_tween.is_valid():
+		_notice_tween.kill()
+	_notice_tween = null
 	_root.queue_free()
 	_root = null
 	_model = null
@@ -84,7 +87,6 @@ func _show_car() -> void:
 	var half := CarCatalog.half_size(id)
 	_shadow.scale = Vector3(half.x * 2.7, 1.0, half.y * 2.4)
 	_load_ms = (Time.get_ticks_usec() - started) / 1000.0
-	print("[load] garage car %s: %.1f ms" % [id, _load_ms])
 	_name_label.text = String(car["name"])
 	var thumb_path := "res://assets/ui/car_thumbs/" + String(car["path"]).get_file().get_basename() + ".jpg"
 	_thumb.texture = load(thumb_path) as Texture2D if ResourceLoader.exists(thumb_path) else null
@@ -95,7 +97,7 @@ func _show_car() -> void:
 			Fa.num(int(round(float(stats["top_kmh"])))), Fa.dec(float(stats["time_100"]), 1)]
 	var keys := ["speed", "accel", "handling"]
 	for i in 3:
-		create_tween().tween_property(_bars[i], "value", float(stats[keys[i]]), 0.3)
+		_bars[i].create_tween().tween_property(_bars[i], "value", float(stats[keys[i]]), 0.3)
 	_refresh_select()
 
 
@@ -202,7 +204,7 @@ func _show_notice(text: String, ok: bool) -> void:
 	_notice_label.add_theme_color_override("font_color",
 			Color(0.45, 1.0, 0.55) if ok else Color(1.0, 0.45, 0.4))
 	_notice_label.modulate.a = 1.0
-	if _notice_tween != null:
+	if _notice_tween != null and _notice_tween.is_valid():
 		_notice_tween.kill()
 	_notice_tween = _notice_label.create_tween()
 	_notice_tween.tween_interval(2.5)

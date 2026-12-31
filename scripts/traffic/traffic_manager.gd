@@ -224,6 +224,10 @@ func _spawn_at(lane: int, z: float, min_cruise: float = 0.0, forced_model: Strin
 	if start_speed < 0.0:
 		_inactive.append(car)
 		return null
+	if min_cruise > 0.0:
+		# Rear spawns must actually gain on the player, or the despawn
+		# rule recycles them on the first tick.
+		start_speed = maxf(start_speed, min_cruise - 1.0)
 	# The model and paint are only applied once the spot is accepted.
 	# The blue Nissan keeps its classic light blue paint (نیسان آبی).
 	var paint := _pick_color(z)
@@ -318,6 +322,8 @@ func _refresh_far_colors(delta: float, player_z: float) -> void:
 			if absf(a.position.z - b.position.z) > COLOR_NEAR_DISTANCE:
 				continue
 			var far_car := a if absf(a.position.z - player_z) >= absf(b.position.z - player_z) else b
+			if far_car.model_id == "nissan":
+				continue
 			if absf(far_car.position.z - player_z) < 150.0:
 				continue
 			var new_color := _pick_free_color(far_car)
@@ -350,7 +356,7 @@ func _acquire_car(model_id: String) -> TrafficCar:
 			var match_car := _inactive[i]
 			_inactive.remove_at(i)
 			return match_car
-	if not _inactive.is_empty() and _pool.size() >= max_vehicles:
+	if not _inactive.is_empty() and (_pool.size() >= max_vehicles or _inactive.size() >= 4):
 		return _inactive.pop_back()
 	if _pool.size() >= max_vehicles:
 		return null

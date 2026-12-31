@@ -116,7 +116,7 @@ func _check() -> void:
 		var done := true
 		for i in values.size():
 			done = done and values[i] >= int(mission["goals"][i][1])
-		if not done:
+		if not done or Time.get_ticks_msec() < int(entry.get("retry_at", 0)):
 			continue
 		var reward := int(mission["reward"])
 		Economy.stage("missions", String(mission["id"]) + ".progress", values)
@@ -124,13 +124,16 @@ func _check() -> void:
 			run_rewards += reward
 			run_completed += 1
 			_announce("مأموریت کامل شد: %s   +%s سکه" % [mission["title"], Economy.format(reward)])
-		_active.remove_at(index)
+			_active.remove_at(index)
+		else:
+			# Save failed: keep the mission and retry in a few seconds.
+			entry["retry_at"] = Time.get_ticks_msec() + 5000
 
 
 func _announce(text: String) -> void:
 	_label.text = text
 	_label.modulate.a = 1.0
-	if _tween != null:
+	if _tween != null and _tween.is_valid():
 		_tween.kill()
 	_tween = create_tween()
 	_tween.tween_interval(3.0)

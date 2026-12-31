@@ -270,7 +270,8 @@ func _apply_paint() -> void:
 		for surface in mesh_instance.mesh.get_surface_count():
 			var meta := "paint_original_%d" % surface
 			if mesh_instance.has_meta(meta):
-				mesh_instance.set_surface_override_material(surface, mesh_instance.get_meta(meta))
+				var original = mesh_instance.get_meta(meta)
+				mesh_instance.set_surface_override_material(surface, original if original is Material else null)
 				mesh_instance.remove_meta(meta)
 			if not metallic:
 				continue
@@ -287,7 +288,8 @@ func _apply_paint() -> void:
 				painted.set_shader_parameter("paint_metallic", 0.45)
 				painted.set_shader_parameter("paint_roughness", 0.22)
 			if painted != null:
-				mesh_instance.set_meta(meta, mesh_instance.get_surface_override_material(surface))
+				var override := mesh_instance.get_surface_override_material(surface)
+				mesh_instance.set_meta(meta, override if override != null else false)
 				mesh_instance.set_surface_override_material(surface, painted)
 
 
@@ -378,13 +380,15 @@ func _apply_weather() -> void:
 		sky.sun_angle_max = 1.0 if _weather == NIGHT else 30.0
 	if _weather == SUNSET:
 		_sun.basis = Basis.looking_at(-Vector3(-0.35, 0.10, -0.93).normalized(), Vector3.UP)
-	elif _weather == DAY and _quality != GraphicsSettings.HIGH:
+	elif _weather == DAY and _quality == GraphicsSettings.HIGH:
+		_sun.basis = Basis.looking_at(-LOW_SUN.normalized(), Vector3.UP)
+	else:
 		_sun.basis = _sun_basis
 	_sun.light_color = preset[3]
 	_sun.light_energy = float(preset[4])
 	_sun.shadow_enabled = _weather != RAIN
 	_environment.ambient_light_color = preset[5]
-	_environment.ambient_light_energy = float(preset[6])
+	_environment.ambient_light_energy = float(preset[6]) * (1.28 if _quality == GraphicsSettings.HIGH else 1.0)
 	_environment.fog_light_color = preset[7]
 	_environment.fog_depth_begin = float(preset[8])
 	_environment.fog_depth_end = float(preset[9])

@@ -54,6 +54,9 @@ func _on_player_crashed(contact: Vector2, push: Vector2, severity: float) -> voi
 	var audio := _audio[_next_audio]
 	_next_audio = (_next_audio + 1) % _audio.size()
 	audio.stream = SOUNDS[level]
-	audio.volume_db = linear_to_db(clampf(0.45 + severity, 0.0, 1.0))
+	var gain := clampf(0.45 + severity, 0.0, 1.0) * AudioSettings.get_effects_gain()
+	if gain <= 0.001:
+		return
+	audio.volume_db = linear_to_db(gain)
 	audio.pitch_scale = randf_range(0.93, 1.07)
 	audio.play()

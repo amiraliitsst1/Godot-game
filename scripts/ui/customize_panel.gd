@@ -32,14 +32,16 @@ func _ready() -> void:
 	# Touches between the panels still turn the car.
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var safe := UiTheme.safe_margins(get_viewport())
-	var screen := get_viewport().get_visible_rect().size
 
 	# Right-to-left: tabs on the right, details panel on the left.
 	var tabs := VBoxContainer.new()
 	tabs.layout_direction = Control.LAYOUT_DIRECTION_RTL
 	tabs.add_theme_constant_override("separation", 7)
 	add_child(tabs)
-	tabs.position = Vector2(screen.x - 230.0 - 28.0 - safe.z, 116.0 + safe.y)
+	tabs.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	tabs.offset_left = -230.0 - 28.0 - safe.z
+	tabs.offset_right = -28.0 - safe.z
+	tabs.offset_top = 116.0 + safe.y
 	for entry in TABS:
 		var tab_id := String(entry[0])
 		var button := UiTheme.button("Tab_" + tab_id, String(entry[1]), "dark", Vector2(230, 62))
@@ -103,6 +105,11 @@ func _cancel_preview() -> void:
 		return
 	_pending = -1
 	_repaint()
+
+
+func _refresh_tab(tab_id: String) -> void:
+	if tab_id == _tab:
+		_show_tab(tab_id)
 
 
 func _show_tab(tab_id: String) -> void:
@@ -189,7 +196,7 @@ func _upgrade(kind: String) -> void:
 	else:
 		notice.emit(_short_of(price), false)
 	# Deferred: this rebuilds the button that is being pressed.
-	_show_tab.call_deferred(_tab)
+	_refresh_tab.call_deferred(_tab)
 
 
 func _short_of(price: int) -> String:
@@ -271,7 +278,7 @@ func _pick_look(kind: String, index: int) -> void:
 			_pending = index
 			_repaint()
 			notice.emit("%s سکه - برای خرید دوباره بزن" % Fa.num(price), true)
-			_show_tab.call_deferred(_tab)
+			_refresh_tab.call_deferred(_tab)
 			return
 		if not Economy.buy_look(_id, kind, index):
 			notice.emit(_short_of(price), false)
@@ -283,14 +290,14 @@ func _pick_look(kind: String, index: int) -> void:
 	else:
 		CarCatalog.set_rim(_id, index)
 	_repaint()
-	_show_tab.call_deferred(_tab)
+	_refresh_tab.call_deferred(_tab)
 
 
 func _restore() -> void:
 	_pending = -1
 	CarCatalog.reset_look(_id)
 	_repaint()
-	_show_tab.call_deferred(_tab)
+	_refresh_tab.call_deferred(_tab)
 
 
 ## The saved look, with the previewed colour or rim on top.
@@ -321,7 +328,7 @@ func _pick_exhaust(index: int) -> void:
 	CarCatalog.set_exhaust(_id, index)
 	_play_preview(index)
 	# Deferred: this rebuilds the button that is being pressed.
-	_show_tab.call_deferred(_tab)
+	_refresh_tab.call_deferred(_tab)
 
 
 ## A ~1.2 s rev: the mid layer of the chosen exhaust, pitch sweeping up

@@ -60,13 +60,19 @@ static func get_effects_gain() -> float:
 
 static func set_music_volume(percent: float) -> void:
 	_ensure_loaded()
-	_music_volume = clampf(percent, 0.0, 100.0)
+	var value := clampf(percent, 0.0, 100.0)
+	if is_equal_approx(value, _music_volume):
+		return
+	_music_volume = value
 	_save()
 
 
 static func set_effects_volume(percent: float) -> void:
 	_ensure_loaded()
-	_effects_volume = clampf(percent, 0.0, 100.0)
+	var value := clampf(percent, 0.0, 100.0)
+	if is_equal_approx(value, _effects_volume):
+		return
+	_effects_volume = value
 	_save()
 
 

@@ -99,6 +99,12 @@ func _ready() -> void:
 	fov = base_fov
 
 
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_PAUSED or what == NOTIFICATION_APPLICATION_FOCUS_OUT:
+		_dragging = false
+		_drag_index = -1
+
+
 func _unhandled_input(event: InputEvent) -> void:
 	if _target == null:
 		return

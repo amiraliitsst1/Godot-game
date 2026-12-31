@@ -43,6 +43,8 @@ var _last_reward := 0
 var _record_before := 0
 ## Mode to start at once after the scene reloads (RESTART), or -1 for the menu.
 static var _restart_mode := -1
+static var _restart_weather := 0
+var _weather := 0
 ## Dry look of the road material, remembered once (it survives scene reloads).
 static var _dry_color := Color(0, 0, 0, 0)
 static var _dry_roughness := 1.0
@@ -85,6 +87,7 @@ func _ready() -> void:
 	_apply_traffic_settings()
 	_settings.road_changed.connect(_apply_road_surface)
 	_settings.gearbox_changed.connect(_apply_gearbox)
+	_apply_gearbox()
 	_apply_road_surface()
 	_graphics = GraphicsDirector.new()
 	_graphics.name = "Graphics"
@@ -141,12 +144,13 @@ func _ready() -> void:
 	if _restart_mode >= 0:
 		var mode := _restart_mode
 		_restart_mode = -1
-		_on_direction_selected(mode)
+		_on_direction_selected(mode, _restart_weather)
 	else:
 		_open_main_menu()
 
 
 func _open_main_menu() -> void:
+	_last_back = -10000
 	_main_menu.open(_score.load_best(), String(CarCatalog.get_car(_loaded_car)["name"]),
 			Economy.money_text())
 
@@ -299,6 +303,7 @@ func _open_settings_while_driving() -> void:
 
 
 func _freeze() -> void:
+	if _audio: _audio.set_horn(false)
 	get_tree().paused = true
 	_release_controls()
 	_hud.visible = false
@@ -341,6 +346,7 @@ func _show_game_over() -> void:
 
 func _restart() -> void:
 	_restart_mode = _mode
+	_restart_weather = _weather
 	_reload()
 
 
@@ -392,6 +398,7 @@ func _on_direction_selected(mode: int, weather: int = GraphicsDirector.DAY) -> v
 		_player.global_position.x = _road.get_lane_center(2)
 	_in_game = true
 	_mode = mode
+	_weather = weather
 	_graphics.set_weather(weather)
 	_player.reset_driver_controls()
 	_player.set_lights(weather != GraphicsDirector.DAY)

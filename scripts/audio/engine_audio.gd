@@ -294,6 +294,9 @@ func shift_gear(direction: int) -> int:
 		_shift_cooldown = 0.35
 		if direction > 0:
 			_shift_cut = 1.0
+			if _limiter_active:
+				_limiter_active = false
+				limiter_state_changed.emit(false)
 		else:
 			_blip = 1.0
 	return _gear

@@ -287,6 +287,8 @@ func _update_lane_change(car: TrafficCar, delta: float) -> void:
 					car.home_lane = -1
 			else:
 				car.cancel_signal()
+				if car.home_lane == car.lane:
+					car.home_lane = -1
 		return
 
 	car.think_timer -= delta
@@ -319,10 +321,11 @@ func _update_lane_change(car: TrafficCar, delta: float) -> void:
 		if avoid_lane >= 0:
 			if car.home_lane < 0:
 				car.home_lane = car.lane
+				car.home_time = 0.0
 			car.signal_lane_change(avoid_lane)
 			return
 	# Go back after an overtake once that lane is free again.
-	if car.home_lane >= 0 and car.home_time > RETURN_DELAY:
+	if car.home_lane >= 0 and car.home_lane != car.lane and car.home_time > RETURN_DELAY:
 		var step := car.lane + signi(car.home_lane - car.lane)
 		if _lane_gain(car, step) > stay - RETURN_BIAS:
 			car.signal_lane_change(step)
@@ -356,6 +359,7 @@ func _update_lane_change(car: TrafficCar, delta: float) -> void:
 	if best_lane >= 0:
 		if car.home_lane < 0:
 			car.home_lane = car.lane
+			car.home_time = 0.0
 		car.signal_lane_change(best_lane)
 
 

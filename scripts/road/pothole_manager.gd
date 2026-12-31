@@ -170,10 +170,9 @@ func _check_wheels() -> void:
 			var nearest := Geometry2D.get_closest_point_to_segment(Vector2.ZERO, start, finish)
 			var bit := 1 << i
 			if nearest.length() < radius:
-				if touching & bit == 0:
+				if touching & bit == 0 and speed > 0.8:
 					touching |= bit
-					if speed > 0.8:
-						_impact(i, float(hole.get_meta("depth")), speed, nearest.length() / radius)
+					_impact(i, float(hole.get_meta("depth")), speed, nearest.length() / radius)
 			elif finish.length() > radius + 0.2:
 				touching &= ~bit
 		hole.set_meta("touching", touching)
