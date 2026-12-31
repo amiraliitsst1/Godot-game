@@ -25,6 +25,7 @@ var _chunks: Array[Node3D] = []
 var _grass: Array[MultiMeshInstance3D] = []
 var _bushes: Array[MultiMeshInstance3D] = []
 var _ridge: MeshInstance3D
+var _ridge_material: StandardMaterial3D
 var _quality := -1
 
 
@@ -147,8 +148,10 @@ func _terrain_mesh(origin_z: float, material: Material) -> ArrayMesh:
 func _mountain_ridge() -> MeshInstance3D:
 	var tool := SurfaceTool.new()
 	tool.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var steps := 144
-	var layers := [[470.0, 30.0, 58.0, Color(0.56, 0.62, 0.74)], [455.0, 9.0, 30.0, Color(0.55, 0.55, 0.60)]]
+	var steps := 200
+	var layers := [[485.0, 34.0, 62.0, Color(0.50, 0.57, 0.72)],
+			[462.0, 18.0, 42.0, Color(0.46, 0.49, 0.58)],
+			[440.0, 6.0, 26.0, Color(0.40, 0.41, 0.47)]]
 	for l in layers.size():
 		var radius: float = layers[l][0]
 		for i in steps:
@@ -158,7 +161,7 @@ func _mountain_ridge() -> MeshInstance3D:
 				var a := TAU * (i + end) / steps
 				var n := _noise.get_noise_3d(cos(a) * 5.0 + l * 9.0, sin(a) * 5.0, 0.0)
 				var fine := _noise.get_noise_3d(cos(a) * 17.0, sin(a) * 17.0 + l * 7.0, 3.0)
-				tops.append(float(layers[l][1]) + float(layers[l][2]) * clampf(0.5 + n * 0.9 + fine * 0.35, 0.0, 1.0))
+				tops.append(float(layers[l][1]) + float(layers[l][2]) * pow(clampf(0.5 + n * 0.75 + fine * 0.18, 0.0, 1.0), 1.35))
 				points.append(Vector3(sin(a) * radius, -4.0, cos(a) * radius))
 			var haze := Color(0.72, 0.8, 0.9)
 			var rock: Color = layers[l][3]
@@ -168,6 +171,7 @@ func _mountain_ridge() -> MeshInstance3D:
 				tool.set_color(vertex[1])
 				tool.add_vertex(vertex[0])
 	var material := StandardMaterial3D.new()
+	_ridge_material = material
 	material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	material.vertex_color_use_as_albedo = true
 	material.vertex_color_is_srgb = true
@@ -275,3 +279,10 @@ func _leaf_texture() -> Texture2D:
 					image.set_pixel(px, py, Color(shade, shade, shade, 1.0))
 	image.generate_mipmaps()
 	return ImageTexture.create_from_image(image)
+
+
+## Tints the far ridge for the time of day, so the peaks sit in the same
+## light as the sky instead of staying pale blue at night.
+func set_ridge_tint(tint: Color) -> void:
+	if _ridge_material != null:
+		_ridge_material.albedo_color = tint
