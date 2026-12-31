@@ -162,13 +162,3 @@ var indicator_side := 0
 var hazards_on := false
 var lights_on := false
 var _blink_t := 0.0
-## Lane-change commitment: once the driver has clearly asked for the next
-## lane, releasing the button still finishes the glide into that lane
-## instead of straightening early and drifting back. Counter-steering
-## cancels it at once.
-var _commit_target_x := 0.0
-var _commit_dir := 0.0
-var _commit_start_x := 0.0
-var _commit_hold := 0.0
-var _commit_time := 0.0
-
