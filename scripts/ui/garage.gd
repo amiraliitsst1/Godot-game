@@ -9,6 +9,7 @@ extends CanvasLayer
 
 signal back_requested
 
+const EmbeddedAssets = preload("res://scripts/car/embedded_assets.gd")
 const AUTO_SPIN := 0.3  # rad/s
 const DRAG_SPEED := 0.008  # rad per pixel
 const PLATFORM_HEIGHT := 0.14
@@ -89,7 +90,7 @@ func _show_car() -> void:
 	_load_ms = (Time.get_ticks_usec() - started) / 1000.0
 	_name_label.text = String(car["name"])
 	var thumb_path := "res://assets/ui/car_thumbs/" + String(car["path"]).get_file().get_basename() + ".jpg"
-	_thumb.texture = load(thumb_path) as Texture2D if ResourceLoader.exists(thumb_path) else null
+	_thumb.texture = EmbeddedAssets.load_texture(thumb_path)
 	_thumb.visible = _thumb.texture != null
 	_count_label.text = "%s از %s" % [Fa.num(_index + 1), Fa.num(CarCatalog.CARS.size())]
 	var stats := CarCatalog.stats(id, CarCatalog.levels(id))

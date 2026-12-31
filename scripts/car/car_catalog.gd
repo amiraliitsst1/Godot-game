@@ -4,6 +4,8 @@ extends RefCounted
 ## shared by the garage and the game. To add a car later, add its FBX to the
 ## project and one entry to CARS.
 
+const EmbeddedAssets = preload("res://scripts/car/embedded_assets.gd")
+
 ## The model built into the player scene.
 const DEFAULT_ID := "dena"
 ## The car every player owns from the start.
@@ -371,10 +373,9 @@ static func paint_rims(model: Node, id: String, preview := -1) -> void:
 ## A new instance of the car model with its materials. Front points to +Z.
 static func build_model(id: String) -> Node3D:
 	var car := get_car(id)
-	var packed := load(String(car["path"])) as PackedScene
-	if packed == null:
+	var model := EmbeddedAssets.load_model(String(car["path"]))
+	if model == null:
 		return null
-	var model := packed.instantiate() as Node3D
 	var traffic_id := String(car["traffic_id"])
 	if bool(car.get("glb23", false)):
 		# The converted GLBs face -Z; the game models face +Z.

@@ -6,6 +6,8 @@ extends RefCounted
 ## model shares the merged mesh; only the paint material differs per car.
 ## The police car is the Samand with the police kit of PoliceCarKit.
 
+const EmbeddedAssets = preload("res://scripts/car/embedded_assets.gd")
+
 const MODEL_SCENES := {
 	"132": preload("res://assets/models/traffic/132.FBX"),
 	"206h": preload("res://assets/models/traffic/206h.FBX"),
@@ -68,13 +70,12 @@ static func get_cache(model_id: String) -> Dictionary:
 
 ## An instance of the source model with the tuned materials applied.
 static func _source(model_id: String) -> Node3D:
-	var packed: PackedScene
+	var instance: Node3D
 	if GLB23_PATHS.has(model_id):
 		# Lazy load so the extra models cost nothing until first used.
-		packed = load(String(GLB23_PATHS[model_id])) as PackedScene
+		instance = EmbeddedAssets.load_model(String(GLB23_PATHS[model_id]))
 	else:
-		packed = MODEL_SCENES[model_id] as PackedScene
-	var instance := packed.instantiate() as Node3D
+		instance = (MODEL_SCENES[model_id] as PackedScene).instantiate() as Node3D
 	if GLB23_PATHS.has(model_id):
 		TrafficMaterials.apply_to(instance, model_id, TrafficMaterials.WHITE_PAINT)
 	elif model_id == "dena":
