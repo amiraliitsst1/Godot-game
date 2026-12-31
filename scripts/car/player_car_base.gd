@@ -48,8 +48,8 @@ extends Node3D
 ## How fast the steering input builds and returns (full lock per second).
 ## Full lock takes about 0.13 s, full return about 0.09 s, so a quick
 ## counter-steer in traffic answers at once without feeling twitchy.
-@export var steer_rate: float = 7.5
-@export var steer_return_rate: float = 11.0
+@export var steer_rate: float = 10.0
+@export var steer_return_rate: float = 14.0
 ## How fast the steering crosses to the opposite lock when the driver
 ## changes their mind mid lane-change. Much faster than building steering
 ## from centre, so counter-steering arrests the move into the next lane
@@ -61,22 +61,22 @@ extends Node3D
 @export var cornering_scrub: float = 0.0035
 ## Time the body needs to start turning, at low and high speed (seconds).
 @export var yaw_response_low: float = 0.05
-@export var yaw_response_high: float = 0.09
+@export var yaw_response_high: float = 0.055
 ## Total tyre grip on a dry road (m/s^2). Braking and cornering share it.
 @export var tyre_grip: float = 40.0
 ## How stiffly the tyres remove sideways slip (per second). Kept soft so
 ## the car glides between lanes with momentum, like the reference video;
 ## counter-steering temporarily stiffens it (see player_car.gd).
-@export var lateral_grip: float = 17.0
+@export var lateral_grip: float = 30.0
 ## Largest slide angle in degrees, so a slide is always catchable.
 @export var max_slip_angle: float = 7.0
 ## Sideways speed (m/s) reached while a steering button is held. It limits the
 ## heading angle, so lane changes feel the same at any speed and never spin.
-@export var max_side_speed: float = 13.0
+@export var max_side_speed: float = 15.0
 ## How quickly the car straightens along the road when steering is released.
 ## Gentle, so releasing the steering settles the car smoothly in its lane
 ## instead of snapping it straight.
-@export var straighten_rate: float = 10.0
+@export var straighten_rate: float = 14.0
 ## Largest slide angle while drifting (long hard turn), in degrees.
 @export var drift_slip_angle: float = 7.0
 ## Below this speed (m/s) hard turns do not start a drift.
@@ -102,9 +102,9 @@ extends Node3D
 var controls_enabled := true
 
 ## Largest heading sine to the road at high speed without drift (about 9 degrees).
-const HIGH_SPEED_HEADING_SINE := 0.16
+const HIGH_SPEED_HEADING_SINE := 0.085
 ## Largest heading sine at low speed, so low-speed steering stays agile.
-const LOW_SPEED_HEADING_SINE := 0.34
+const LOW_SPEED_HEADING_SINE := 0.20
 ## Speed (m/s) by which the heading limit reaches its high-speed value.
 const HEADING_SPEED_SPAN := 42.0
 ## How firmly the heading is eased into its limit (per second).

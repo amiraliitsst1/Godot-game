@@ -366,8 +366,8 @@ func _update_yaw(grip: float, delta: float) -> void:
 			# Released mid lane-change: keep gliding toward the target lane
 			# and only straighten once the car has arrived there.
 			var dx := _commit_target_x - global_position.x
-			var desired_yaw := -clampf(dx * 0.09, -0.15, 0.15)
-			target = clampf((desired_yaw - heading) * 3.2, -limit, limit)
+			var desired_yaw := -clampf(dx * 0.05, -0.085, 0.085)
+			target = clampf((desired_yaw - heading) * 4.5, -limit, limit)
 		elif steering_released and facing_forward:
 			# Self-aligning: critically damped return to the road. The heading
 			# comes back without overshoot or shaking, and the tyres limit how
