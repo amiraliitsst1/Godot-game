@@ -83,7 +83,7 @@ func _ready() -> void:
 	process_physics_priority = 15
 	_siren = AudioStreamPlayer.new()
 	_siren.name = "Siren"
-	_siren.stream = _make_siren_stream()
+	_siren.stream = _load_siren()
 	_siren.volume_db = -80.0
 	add_child(_siren)
 
@@ -418,28 +418,17 @@ func _update_siren(delta: float) -> void:
 		_siren.stop()
 
 
-## A seamless two-tone siren loop made in code: a smooth sweep between two
-## notes with a soft harmonic, cross-faded at the loop point.
-static func _make_siren_stream() -> AudioStreamWAV:
-	var mix_rate := 22050
-	var seconds := 1.4
-	var frames := int(mix_rate * seconds)
-	var data := PackedByteArray()
-	data.resize(frames * 2)
-	var phase := 0.0
-	for i in frames:
-		var t := float(i) / float(frames)
-		var sweep := 0.5 + 0.5 * sin(t * TAU)
-		var frequency := lerpf(660.0, 960.0, sweep)
-		phase += TAU * frequency / float(mix_rate)
-		var value := sin(phase) * 0.75 + sin(phase * 2.0) * 0.18
-		data.encode_s16(i * 2, int(clampf(value, -1.0, 1.0) * 0.55 * 32767.0))
-	var stream := AudioStreamWAV.new()
-	stream.format = AudioStreamWAV.FORMAT_16_BITS
-	stream.mix_rate = mix_rate
-	stream.stereo = false
-	stream.data = data
-	stream.loop_mode = AudioStreamWAV.LOOP_FORWARD
-	stream.loop_begin = 0
-	stream.loop_end = frames
+## The siren recording Amirali picked: a cross-faded 6-second cut of his
+## MP3, stored as base64 text (siren.txt) because the push tool that
+## updates this repository only accepts UTF-8 files.
+static func _load_siren() -> AudioStream:
+	var lines := FileAccess.get_file_as_string("res://assets/audio/game/siren.txt").split("\n")
+	var encoded := ""
+	for line in lines:
+		var clean := line.strip_edges()
+		if clean != "" and not clean.begins_with("#"):
+			encoded += clean
+	var stream := AudioStreamMP3.new()
+	stream.data = Marshalls.base64_to_raw(encoded)
+	stream.loop = true
 	return stream
