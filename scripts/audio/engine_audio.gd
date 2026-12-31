@@ -60,6 +60,7 @@ var _gear_scale := 1.0
 
 var _players: Array[AudioStreamPlayer] = []
 var _limiter_player: AudioStreamPlayer
+var _pop_player: AudioStreamPlayer
 
 var _rpm := IDLE_RPM
 var _gear := 1
@@ -72,6 +73,14 @@ var _shut_down := false
 # Short fades between the normal layers and the limiter loop (no clicks).
 var _engine_mix := 1.0
 var _limiter_mix := 0.0
+var _prev_throttle := 0.0
+## Brief torque cut on a hard upshift, 1 -> 0.
+var _shift_cut := 0.0
+## Rev-match blip on a braking downshift, 1 -> 0.
+var _blip := 0.0
+## Exhaust crackle after lifting off at high rpm.
+var _pop_timer := 0.0
+var _pop_strength := 0.0
 
 
 func _ready() -> void:
@@ -84,6 +93,8 @@ func _ready() -> void:
 		_players.append(player)
 	_limiter_player = _create_player(STREAM_LIMITER, "LimiterPlayer")
 	_limiter_player.volume_db = -80.0
+	_pop_player = _create_player(STREAM_HIGH, "PopPlayer")
+	_pop_player.volume_db = -80.0
 	for player in _players:
 		player.play(0.0)
 	_update_pitch()
@@ -99,12 +110,14 @@ func shutdown() -> void:
 	for player in _players:
 		_release_player(player)
 	_release_player(_limiter_player)
+	_release_player(_pop_player)
 
 
 func _exit_tree() -> void:
 	shutdown()
 	_players.clear()
 	_limiter_player = null
+	_pop_player = null
 
 
 func _release_player(player: AudioStreamPlayer) -> void:
@@ -124,6 +137,14 @@ func _physics_process(delta: float) -> void:
 	else:
 		_throttle = 0.0
 		_brake = 0.0
+	# Lifting off suddenly at high rpm makes the Baloochi exhaust crackle.
+	if controls_on and _prev_throttle > 0.7 and _throttle < 0.25 and _rpm > 3400.0:
+		_pop_timer = 0.32
+		_pop_strength = clampf((_rpm - 3400.0) / 3000.0, 0.35, 1.0)
+		_pop_player.pitch_scale = clampf(_rpm / REF_HIGH, 0.45, 0.8) * _car_pitch
+		if not _pop_player.playing:
+			_pop_player.play(0.0)
+	_prev_throttle = _throttle if controls_on else 0.0
 	var speed := 0.0
 	if _car != null:
 		speed = _car.get_forward_speed()
@@ -142,6 +163,17 @@ func _process(delta: float) -> void:
 		_limiter_player.play(0.0)
 	if _limiter_mix <= 0.0 and not _limiter_active and _limiter_player.playing:
 		_limiter_player.stop()
+	_shift_cut = maxf(_shift_cut - delta / 0.14, 0.0)
+	_blip = maxf(_blip - delta / 0.22, 0.0)
+	if _pop_timer > 0.0:
+		_pop_timer -= delta
+		var phase := 0.32 - _pop_timer
+		var burst := pow(maxf(sin(phase * 55.0), 0.0), 3.0)
+		var pop_gain := burst * _pop_strength * 0.9 * AudioSettings.get_engine_gain() * _car_gain
+		_pop_player.volume_db = linear_to_db(maxf(pop_gain, 0.0001))
+		if _pop_timer <= 0.0:
+			_pop_player.volume_db = -80.0
+			_pop_player.stop()
 	_apply_gains()
 
 
@@ -224,6 +256,8 @@ func _update_rpm(speed: float, delta: float) -> void:
 	var target := IDLE_RPM + (rolling - IDLE_RPM) * drive_factor
 	var launch_floor := IDLE_RPM + _throttle * 2300.0
 	target = maxf(target, launch_floor)
+	# A braking downshift blips the revs up to match the lower gear.
+	target += 650.0 * _blip
 
 	if _limiter_active:
 		if _throttle < LIMITER_MIN_THROTTLE or _rpm < LIMITER_RELEASE_RPM or reversing or _gear != 5:
@@ -254,6 +288,9 @@ func _update_gear(speed: float, delta: float) -> void:
 	if _gear < 5 and _throttle > 0.05 and _rpm >= up_rpm:
 		_gear += 1
 		_shift_cooldown = 0.35
+		if _throttle > 0.55:
+			# The exhaust note cuts for a beat, like a real gear change.
+			_shift_cut = 1.0
 		return
 	if _gear > 1:
 		var down_rpm := lerpf(1700.0, 3300.0, _throttle)
@@ -264,6 +301,8 @@ func _update_gear(speed: float, delta: float) -> void:
 			if lower_rolling < up_rpm - 400.0:
 				_gear -= 1
 				_shift_cooldown = 0.5
+				if _brake > 0.15:
+					_blip = 1.0
 
 
 # --- Audio -----------------------------------------------------------------
@@ -281,7 +320,9 @@ func _layer_weights(rpm: float) -> Array[float]:
 
 
 func _load_gain() -> float:
-	return 0.6 + 0.4 * _throttle
+	# A wide load range: quiet on a lift, full voice on the throttle, with
+	# the upshift cut carved out of it.
+	return (0.52 + 0.63 * _throttle) * (1.0 - 0.5 * _shift_cut * _shift_cut)
 
 
 func _update_pitch() -> void:

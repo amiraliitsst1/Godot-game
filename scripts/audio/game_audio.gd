@@ -16,6 +16,8 @@ var _player: PlayerCar
 var _traffic: TrafficManager
 var _music: AudioStreamPlayer
 var _squeal: AudioStreamPlayer
+var _wind: AudioStreamPlayer
+var _wind_gain := 0.0
 var _voices: Array[AudioStreamPlayer] = []
 var _next_voice := 0
 ## Instance id of a car -> its distance ahead on the previous frame.
@@ -34,6 +36,9 @@ func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	_music = _player_for(_looped(MUSIC))
 	_squeal = _player_for(_looped(SQUEAL))
+	_wind = _player_for(_make_wind_stream())
+	_wind.volume_db = -80.0
+	_wind.play()
 	for i in 4:
 		_voices.append(_player_for(null))
 	apply_volumes()
@@ -53,6 +58,7 @@ func _process(delta: float) -> void:
 	_horn_wait = maxf(_horn_wait - delta, 0.0)
 	var driving := not get_tree().paused and _traffic.is_running() and _player.controls_enabled
 	_update_squeal(driving, delta)
+	_update_wind(driving, delta)
 	if not driving:
 		_ahead.clear()
 		return
@@ -97,6 +103,54 @@ func _play(stream: AudioStream, loudness: float, pitch: float) -> void:
 	voice.volume_db = linear_to_db(gain)
 	voice.pitch_scale = pitch
 	voice.play()
+
+
+## Wind and road rush that grows with speed: the sound of going fast.
+func _update_wind(driving: bool, delta: float) -> void:
+	var speed := absf(_player.get_forward_speed()) if driving else 0.0
+	var ratio := clampf((speed - 12.0) / 38.0, 0.0, 1.0)
+	var target := pow(ratio, 1.6) * 0.5 * AudioSettings.get_effects_gain()
+	_wind_gain = move_toward(_wind_gain, target, delta * 0.8)
+	_wind.volume_db = linear_to_db(maxf(_wind_gain, 0.0001))
+	_wind.pitch_scale = 0.65 + ratio * 0.75
+
+
+## A seamless loop of filtered noise, made in code so no extra file is
+## needed: low-passed white noise with the tail cross-faded into the head.
+static func _make_wind_stream() -> AudioStreamWAV:
+	var mix_rate := 22050
+	var frames := mix_rate * 3
+	var fade := mix_rate / 2
+	var random := RandomNumberGenerator.new()
+	random.seed = 12345
+	var samples: Array[float] = []
+	samples.resize(frames)
+	var low := 0.0
+	var slower := 0.0
+	var peak := 0.001
+	for i in frames:
+		var white := random.randf_range(-1.0, 1.0)
+		low += 0.18 * (white - low)
+		slower += 0.02 * (white - slower)
+		var value := low * 1.6 + slower * 1.2
+		samples[i] = value
+		peak = maxf(peak, absf(value))
+	for i in fade:
+		var t := float(i) / float(fade)
+		samples[frames - fade + i] = lerpf(samples[frames - fade + i], samples[i], t)
+	var data := PackedByteArray()
+	data.resize(frames * 2)
+	for i in frames:
+		data.encode_s16(i * 2, int(clampf(samples[i] / peak, -1.0, 1.0) * 0.8 * 32767.0))
+	var stream := AudioStreamWAV.new()
+	stream.format = AudioStreamWAV.FORMAT_16_BITS
+	stream.mix_rate = mix_rate
+	stream.stereo = false
+	stream.data = data
+	stream.loop_mode = AudioStreamWAV.LOOP_FORWARD
+	stream.loop_begin = 0
+	stream.loop_end = frames - fade
+	return stream
 
 
 ## Squeals on hard braking and while the tail slides.

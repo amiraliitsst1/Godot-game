@@ -27,9 +27,9 @@ extends Camera3D
 ## Field of view at standstill in degrees.
 @export var base_fov: float = 65.0
 ## Extra field of view at top speed in degrees.
-@export var speed_fov: float = 12.0
+@export var speed_fov: float = 16.0
 ## Speed (m/s) that gives the full speed_fov.
-@export var reference_speed: float = 60.0
+@export var reference_speed: float = 55.0
 ## FOV smoothing rate.
 @export var fov_smoothing: float = 3.0
 @export_group("Orbit")
@@ -54,7 +54,7 @@ extends Camera3D
 @export var exclude_path: NodePath
 @export_group("Acceleration")
 ## Metres the camera falls back or closes in per m/s^2 of the car.
-@export var accel_shift: float = 0.04
+@export var accel_shift: float = 0.055
 
 const DEFAULT_ORBIT := 0.001
 const TAU_F := TAU
@@ -78,6 +78,8 @@ var _shake: float = 0.0
 var _shake_time: float = 0.0
 var _crash_shake: float = 0.0
 var _accel_offset: float = 0.0
+var _fov_kick: float = 0.0
+var _vibration_time: float = 0.0
 
 
 func _ready() -> void:
@@ -183,7 +185,7 @@ func _process(delta: float) -> void:
 	_pitch = lerpf(_pitch, _pitch_target, orbit_weight)
 	var pull := 0.0
 	if _target.has_method("get_long_accel"):
-		pull = clampf(float(_target.call("get_long_accel")) * accel_shift, -0.35, 0.2)
+		pull = clampf(float(_target.call("get_long_accel")) * accel_shift, -0.45, 0.28)
 	_accel_offset = lerpf(_accel_offset, pull, 1.0 - exp(-4.0 * delta))
 	_apply_transform()
 	_apply_shake(delta)
@@ -192,9 +194,16 @@ func _process(delta: float) -> void:
 	var speed := 0.0
 	if _target.has_method("get_forward_speed"):
 		speed = absf(_target.call("get_forward_speed"))
-	var ratio := clampf(speed / reference_speed, 0.0, 1.0)
-	var target_fov := base_fov + speed_fov * ratio
+	# The view widens early and keeps opening with speed, and hard
+	# acceleration adds a short extra kick, so speed is felt, not just read.
+	var ratio := pow(clampf(speed / reference_speed, 0.0, 1.0), 0.8)
+	var kick_target := 0.0
+	if _target.has_method("get_long_accel"):
+		kick_target = clampf(float(_target.call("get_long_accel")) / 8.0, 0.0, 1.0) * 3.5
+	_fov_kick = lerpf(_fov_kick, kick_target, 1.0 - exp(-4.0 * delta))
+	var target_fov := base_fov + speed_fov * ratio + _fov_kick
 	fov = lerpf(fov, target_fov, 1.0 - exp(-fov_smoothing * delta))
+	_apply_speed_vibration(speed, delta)
 
 
 func _return_step(delta: float) -> void:
@@ -254,6 +263,17 @@ func get_idle_time() -> float:
 func _at_default() -> bool:
 	return absf(_yaw_target - roundf(_yaw_target / TAU_F) * TAU_F) < DEFAULT_ORBIT \
 			and absf(_pitch_target - _default_pitch) < DEFAULT_ORBIT
+
+
+## A barely-there tremble that only appears at high speed, like wind and
+## road buzz through the body. Kept tiny so it never fights the driving.
+func _apply_speed_vibration(speed: float, delta: float) -> void:
+	var amount := smoothstep(30.0, 52.0, speed)
+	if amount <= 0.001:
+		return
+	_vibration_time += delta
+	global_position += global_basis.x * sin(_vibration_time * 47.0) * 0.008 * amount
+	global_position += global_basis.y * sin(_vibration_time * 59.0 + 1.1) * 0.006 * amount
 
 
 ## Short camera shake for road impacts. strength is 0..1.

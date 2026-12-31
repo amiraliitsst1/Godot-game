@@ -115,7 +115,7 @@ func apply(quality: int) -> void:
 	_apply_road_detail()
 	_apply_paint()
 	_apply_probe()
-	_screen.visible = high
+	_screen.visible = not low
 	_screen_material.set_shader_parameter("rays", 0.0)
 	_screen_material.set_shader_parameter("blur", 0.0)
 
@@ -132,12 +132,12 @@ func _process(_delta: float) -> void:
 	var size := get_viewport().get_visible_rect().size
 	_screen_material.set_shader_parameter("car_uv",
 			_camera.unproject_position(at + Vector3(0.0, 0.6, 0.0)) / size)
-	_screen_material.set_shader_parameter("blur", smoothstep(22.0, 60.0, _player.get_forward_speed()))
+	_screen_material.set_shader_parameter("blur", smoothstep(18.0, 52.0, _player.get_forward_speed()))
 	var sun_point := _camera.global_position + _sun.global_basis.z * 100.0
 	var rays := 0.0
 	if not _camera.is_position_behind(sun_point):
 		_screen_material.set_shader_parameter("sun_uv", _camera.unproject_position(sun_point) / size)
-		rays = 0.55 * clampf((-_camera.global_basis.z).dot(_sun.global_basis.z) * 2.0 - 0.6, 0.0, 1.0)
+		rays = (0.55 if _quality == GraphicsSettings.HIGH else 0.0) * clampf((-_camera.global_basis.z).dot(_sun.global_basis.z) * 2.0 - 0.6, 0.0, 1.0)
 	_screen_material.set_shader_parameter("rays", rays)
 
 

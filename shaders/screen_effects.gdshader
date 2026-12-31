@@ -41,7 +41,7 @@ void fragment() {
 	}
 	vec3 color = textureLod(screen, SCREEN_UV, 0.0).rgb;
 	if (edge >= 0.01) {
-		vec2 step_uv = (SCREEN_UV - vec2(0.5, 0.45)) * edge * 0.012;
+		vec2 step_uv = (SCREEN_UV - vec2(0.5, 0.45)) * edge * 0.016;
 		// A shifting start per pixel hides the separate copies.
 		float shift = fract(sin(dot(FRAGCOORD.xy, vec2(39.346, 11.135))) * 24634.6345);
 		for (int i = 0; i < 7; i++) {
