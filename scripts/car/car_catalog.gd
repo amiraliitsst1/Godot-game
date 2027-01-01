@@ -473,12 +473,101 @@ static func build_model(id: String) -> Node3D:
 	wrapper.name = "Car23_" + String(car["id"])
 	wrapper.rotation.y = PI
 	wrapper.add_child(model)
+	_add_real_tyres(wrapper)
 	paint(wrapper, String(car["id"]))
 	paint_rims(wrapper, String(car["id"]))
 	# The saved exhaust: the sport muffler model, or factory (nothing added).
 	SportExhaust.apply(wrapper, String(car["id"]),
 			exhaust_index(String(car["id"])))
 	return wrapper
+
+
+## Realistic tyres for every car: the source models have plain, washed-out
+## rubber, so each wheel gets a tread ring with real grooves and a matte
+## sidewall ring with raised size lettering, sized from that wheel's own
+## bounding box. Nothing is removed and the rims stay untouched. The
+## detail nodes ride along into the wheel pivots in make_wheels, so they
+## spin and steer with the wheel.
+static var _tread_material: StandardMaterial3D
+static var _sidewall_material: StandardMaterial3D
+
+
+static func _tyre_materials() -> void:
+	if _tread_material != null:
+		return
+	_tread_material = StandardMaterial3D.new()
+	_tread_material.albedo_texture = EmbeddedAssets.load_texture(
+			"res://assets/textures/tyre/tread.png")
+	_tread_material.texture_repeat = 2
+	_tread_material.uv1_scale = Vector3(24.0, 1.0, 1.0)
+	_tread_material.roughness = 0.95
+	_sidewall_material = StandardMaterial3D.new()
+	_sidewall_material.albedo_texture = EmbeddedAssets.load_texture(
+			"res://assets/textures/tyre/sidewall.png")
+	_sidewall_material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	_sidewall_material.roughness = 0.92
+	_sidewall_material.cull_mode = BaseMaterial3D.CULL_DISABLED
+
+
+static func _add_real_tyres(wrapper: Node3D) -> void:
+	_tyre_materials()
+	var found: Array = []
+	for node in wrapper.find_children("*", "MeshInstance3D", true, false):
+		var mesh_instance := node as MeshInstance3D
+		var label := String(mesh_instance.name).to_lower()
+		if mesh_instance.mesh == null or not (label.begins_with("tire") \
+				or label.begins_with("wheel") or label.begins_with("cylinder")):
+			continue
+		# Transform of the mesh in wrapper space (wrapper may not be in tree).
+		var chain := Transform3D.IDENTITY
+		var cursor: Node = mesh_instance
+		while cursor != null and cursor != wrapper:
+			if cursor is Node3D:
+				chain = (cursor as Node3D).transform * chain
+			cursor = cursor.get_parent()
+		var box := chain * mesh_instance.mesh.get_aabb()
+		if box.size.y < 0.35 or box.size.y > 0.95:
+			continue
+		found.append(box)
+	# Keep the four biggest, one per corner.
+	var corners: Dictionary = {}
+	for box in found:
+		var centre: Vector3 = box.get_center()
+		var slot := (0 if centre.z > 0.0 else 2) + (0 if centre.x > 0.0 else 1)
+		if not corners.has(slot) or box.size.y > corners[slot].size.y:
+			corners[slot] = box
+	for slot in corners:
+		var box: AABB = corners[slot]
+		var centre := box.get_center()
+		var radius := box.size.y * 0.5
+		var width := clampf(box.size.x, 0.12, 0.32)
+		var detail := Node3D.new()
+		detail.name = "RealTyreDetail%d" % slot
+		detail.position = centre
+		wrapper.add_child(detail)
+		# Tread ring around the contact surface.
+		var tread := MeshInstance3D.new()
+		var torus := TorusMesh.new()
+		torus.inner_radius = radius * 0.86
+		torus.outer_radius = radius + 0.004
+		torus.rings = 40
+		torus.ring_segments = 10
+		tread.mesh = torus
+		tread.material_override = _tread_material
+		tread.rotation_degrees = Vector3(0, 0, 90)
+		tread.scale = Vector3(1, width / maxf(0.02, (torus.outer_radius \
+				- torus.inner_radius) * 2.0), 1)
+		detail.add_child(tread)
+		# Matte sidewall with lettering on the outer face.
+		var side := MeshInstance3D.new()
+		var quad := QuadMesh.new()
+		quad.size = Vector2(radius * 2.0, radius * 2.0)
+		side.mesh = quad
+		side.material_override = _sidewall_material
+		var outward := 1.0 if centre.x > 0.0 else -1.0
+		side.position = Vector3(outward * (width * 0.5 + 0.003), 0, 0)
+		side.rotation_degrees = Vector3(0, 90.0 * outward, 0)
+		detail.add_child(side)
 
 
 ## Puts each wheel of a traffic model (tyre, rim and hub cap) under a pivot at
