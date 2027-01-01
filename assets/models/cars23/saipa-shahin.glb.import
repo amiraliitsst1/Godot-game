@@ -3,7 +3,7 @@
 importer="scene"
 importer_version=1
 type="PackedScene"
-uid="uid://c7skc08frlymf"
+uid="uid://tcorj2cqqikd"
 path="res://.godot/imported/saipa-shahin.glb-f9b6c324a4397ed0e5e4b6398fafa8dc.scn"
 
 [deps]
@@ -41,5 +41,5 @@ materials/extract_format=0
 materials/extract_path=""
 _subresources={}
 gltf/naming_version=2
-gltf/embedded_image_handling=2
+gltf/embedded_image_handling=1
 gltf/texture_map_mode=1
