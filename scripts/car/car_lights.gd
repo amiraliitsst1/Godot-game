@@ -52,7 +52,7 @@ const POSITIONS: Dictionary = {
 	"405glx": [Vector3(0.586, 0.63, 0.940), Vector3(0.724, 0.74, -0.968), Vector3(0.851, 0.63, 0.904), Vector3(0.885, 0.73, -0.945), Vector3(0.586, 0.69, -0.972)],
 	"207": [Vector3(0.690, 0.69, 0.854), Vector3(0.690, 0.88, -0.925), Vector3(0.805, 0.76, 0.819), Vector3(0.793, 0.86, -0.920), Vector3(0.437, 0.92, -0.905)],
 	"xantia": [Vector3(0.580, 0.62, 0.936), Vector3(0.580, 0.89, -0.936), Vector3(0.841, 0.71, 0.890), Vector3(0.864, 0.87, -0.909), Vector3(0.364, 0.86, -0.950)],
-	"206xs": [Vector3(0.614, 0.62, 0.911), Vector3(0.639, 0.97, -0.853), Vector3(0.807, 0.69, 0.837), Vector3(0.855, 0.87, -0.832), Vector3(0.361, 0.95, -0.895)],
+	"206xs": [Vector3(0.665, 0.68, 0.860), Vector3(0.760, 0.80, -0.926), Vector3(0.910, 0.72, 0.800), Vector3(0.880, 0.84, -0.880), Vector3(0.430, 0.78, -0.940)],
 	"arisun": [Vector3(0.591, 0.61, 0.886), Vector3(0.807, 0.81, -0.945), Vector3(0.830, 0.63, 0.864), Vector3(0.852, 0.73, -0.941), Vector3(0.739, 0.79, -0.959)],
 }
 ## Driver eye fixes (model space) for cars whose steering wheel or roof
@@ -60,21 +60,14 @@ const POSITIONS: Dictionary = {
 const EYE_OVERRIDES: Dictionary = {}
 ## Cars whose model has no dashboard at all (hollow shell from the
 ## driver's seat). They get a simple dark dashboard, steering wheel and
-## console in code; the other 17 show their own modelled interior.
-const DASH_FALLBACK: Array[String] = ["206xs", "pride-saba", "runna",
+## console in code; the other 18 show their own modelled interior.
+const DASH_FALLBACK: Array[String] = ["pride-saba", "runna",
 		"samand-lx", "tara"]
 
-const GLOW_SHADER: Shader = preload("res://shaders/lamp_glow.gdshader")
-## Lit lamps: [lens colour, colour around the bulb, energy, bulb radius (m)].
-## Kept at or just above 1.0 so nothing blows out or blooms hard.
-const GLOW: Dictionary = {
-	"head": [Color(0.90, 0.88, 0.80), Color(1.0, 0.98, 0.92), 1.12, 0.20],
-	"tail": [Color(0.55, 0.035, 0.025), Color(0.90, 0.12, 0.07), 0.92, 0.22],
-	"brake": [Color(0.74, 0.05, 0.03), Color(1.0, 0.30, 0.16), 1.22, 0.24],
-	"ind_left": [Color(0.86, 0.45, 0.03), Color(1.0, 0.74, 0.26), 1.10, 0.17],
-	"ind_right": [Color(0.86, 0.45, 0.03), Color(1.0, 0.74, 0.26), 1.10, 0.17],
-	"reverse": [Color(0.76, 0.80, 0.86), Color(0.98, 0.99, 1.0), 1.05, 0.11],
-}
+const HEAD_COLOR := Color(1.0, 0.95, 0.82)
+const TAIL_COLOR := Color(1.0, 0.07, 0.04)
+const AMBER_COLOR := Color(1.0, 0.55, 0.04)
+const REVERSE_COLOR := Color(0.95, 0.98, 1.0)
 ## Off-state lens colours, checked against real photos of each car:
 ## clear/white head and fog lamps, amber indicators, red tail lamps
 ## and white reverse lamps. Several models ship pale or washed-out
@@ -83,11 +76,23 @@ const GLOW: Dictionary = {
 ## in the correct colour sits over the original lens. Only the colour
 ## changes: shape, position and the original textures stay untouched.
 const LENS_COLORS: Dictionary = {
-	"head": Color(0.80, 0.86, 0.92, 0.16),
-	"tail": Color(0.46, 0.045, 0.04, 0.60),
-	"ind_left": Color(0.80, 0.43, 0.09, 0.42),
-	"ind_right": Color(0.80, 0.43, 0.09, 0.42),
-	"reverse": Color(0.86, 0.88, 0.90, 0.20),
+	"head": Color(0.90, 0.95, 1.0, 0.45),
+	"tail": Color(0.82, 0.03, 0.02, 0.80),
+	"ind_left": Color(1.0, 0.46, 0.02, 0.50),
+	"ind_right": Color(1.0, 0.46, 0.02, 0.50),
+	"reverse": Color(0.95, 0.97, 1.0, 0.35),
+}
+## The Iranian 206 model already carries correct, detailed lamp
+## textures (ribbed clear head lens, amber indicator, ribbed red
+## tail). The standard tint above buried them under a flat pale/red
+## blob, which Amirali flagged as a lamp bug, so this car gets only
+## a whisper of tint and its own textures show through.
+const LENS_COLORS_206: Dictionary = {
+	"head": Color(0.92, 0.96, 1.0, 0.07),
+	"tail": Color(0.82, 0.03, 0.02, 0.10),
+	"ind_left": Color(1.0, 0.46, 0.02, 0.10),
+	"ind_right": Color(1.0, 0.46, 0.02, 0.10),
+	"reverse": Color(0.95, 0.97, 1.0, 0.08),
 }
 
 static var _cache: Dictionary = {}  # car id -> built meshes/positions/eye
@@ -95,7 +100,6 @@ static var _cache: Dictionary = {}  # car id -> built meshes/positions/eye
 var car_id := ""
 var _nodes: Dictionary = {}  # function name -> MeshInstance3D
 var _mats: Dictionary = {}
-var _warm: Dictionary = {}  # function name -> 0..1 while coming on
 var _positions: Dictionary = {}
 var _eye := Vector3(0.36, 1.18, -0.05)
 var _lights_on := false
@@ -126,7 +130,8 @@ static func apply_lens_colors(space: Node3D, id: String) -> void:
 		# holds front +Z geometry like install() expects.
 		_cache[id] = _scan(space, id, true)
 	var data: Dictionary = _cache[id]
-	for key in LENS_COLORS:
+	var colors: Dictionary = LENS_COLORS_206 if id == "206xs" else LENS_COLORS
+	for key in colors:
 		var mesh: ArrayMesh = data["lens_meshes"].get(key)
 		if mesh == null:
 			continue
@@ -135,9 +140,9 @@ static func apply_lens_colors(space: Node3D, id: String) -> void:
 		node.mesh = mesh
 		var material := StandardMaterial3D.new()
 		material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-		material.albedo_color = LENS_COLORS[key]
-		material.roughness = 0.24
-		material.metallic_specular = 0.6
+		material.albedo_color = colors[key]
+		material.roughness = 0.18
+		material.metallic_specular = 0.7
 		material.cull_mode = BaseMaterial3D.CULL_DISABLED
 		node.material_override = material
 		node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -248,77 +253,29 @@ func _dash_box(at: Vector3, size: Vector3, material: Material) -> void:
 
 
 func _make_materials() -> void:
-	for key in ["head", "tail", "ind_left", "ind_right", "reverse"]:
-		_mats[key] = glow_material(key, _positions)
+	_mats["head"] = _emissive(HEAD_COLOR, 2.6)
+	_mats["tail"] = _emissive(TAIL_COLOR, 1.1)
+	_mats["ind_left"] = _emissive(AMBER_COLOR, 3.0)
+	_mats["ind_right"] = _emissive(AMBER_COLOR, 3.0)
+	_mats["reverse"] = _emissive(REVERSE_COLOR, 2.6)
 
 
-## The lit material of one lamp function, with the bulbs at the measured
-## lamp centres. key "brake" is the brighter tail lamp.
-static func glow_material(key: String, positions: Dictionary) -> ShaderMaterial:
-	var names: Array = {"head": ["head_l", "head_r"], "tail": ["tail_l", "tail_r"],
-			"brake": ["tail_l", "tail_r"], "reverse": ["rev_l", "rev_r"],
-			"ind_left": ["indf_l", "indr_l", "inds_l"],
-			"ind_right": ["indf_r", "indr_r", "inds_r"]}[key]
-	var bulbs := PackedVector3Array()
-	for name_ in names:
-		if positions.has(name_):
-			bulbs.append(positions[name_])
-	if bulbs.is_empty():
-		bulbs.append(Vector3.ZERO)
-	while bulbs.size() < 4:
-		bulbs.append(bulbs[0])
-	var material := ShaderMaterial.new()
-	material.shader = GLOW_SHADER
-	material.set_shader_parameter("bulbs", bulbs)
-	material.set_shader_parameter("radius", float(GLOW[key][3]))
-	# Indicators must read clearly in daylight while they blink.
-	material.set_shader_parameter("edge_alpha", 0.68 if key.begins_with("ind") else 0.40)
-	# Drawn over the tail lamp where both share a lens.
-	material.render_priority = 2 if key.begins_with("ind") else 1
-	_set_glow(material, key)
+func _emissive(color: Color, energy: float) -> StandardMaterial3D:
+	var material := StandardMaterial3D.new()
+	material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	material.albedo_color = color
+	material.emission_enabled = true
+	material.emission = color
+	material.emission_energy_multiplier = energy
+	material.cull_mode = BaseMaterial3D.CULL_DISABLED
 	return material
-
-
-static func _set_glow(material: ShaderMaterial, key: String) -> void:
-	var glow: Array = GLOW[key]
-	material.set_shader_parameter("lamp_color", glow[0])
-	material.set_shader_parameter("core_color", glow[1])
-	material.set_shader_parameter("energy", float(glow[2]))
-
-
-## Lamp meshes (model space, front +Z) and centres of a loaded model whose
-## front points to -Z, such as a traffic source model.
-static func lamp_data(model: Node3D, id: String) -> Dictionary:
-	if not _cache.has(id):
-		_cache[id] = _scan(model, id, true)
-	return _cache[id]
-
-
-## Switched-on lamps come up over a few frames instead of popping on.
-func _process(delta: float) -> void:
-	for key in _warm.keys():
-		var value := minf(float(_warm[key]) + delta * 12.0, 1.0)
-		(_mats[key] as ShaderMaterial).set_shader_parameter("warm", value)
-		if value >= 1.0:
-			_warm.erase(key)
-		else:
-			_warm[key] = value
-
-
-func _show(key: String, on: bool) -> void:
-	if not _nodes.has(key):
-		return
-	var node: MeshInstance3D = _nodes[key]
-	if on and not node.visible:
-		_warm[key] = 0.35
-		(_mats[key] as ShaderMaterial).set_shader_parameter("warm", 0.35)
-	node.visible = on
 
 
 ## Head, running and tail lamps.
 func set_lights(on: bool) -> void:
 	_lights_on = on
-	_show("head", on)
+	if _nodes.has("head"):
+		_nodes["head"].visible = on
 	_update_tail()
 
 
@@ -331,19 +288,23 @@ func set_brake(on: bool) -> void:
 func _update_tail() -> void:
 	if not _nodes.has("tail"):
 		return
-	_show("tail", _lights_on or _brake_on)
-	_set_glow(_mats["tail"], "brake" if _brake_on else "tail")
+	_nodes["tail"].visible = _lights_on or _brake_on
+	_mats["tail"].emission_energy_multiplier = 3.6 if _brake_on else 1.1
+	_mats["tail"].albedo_color = Color(1.0, 0.16, 0.08) if _brake_on else TAIL_COLOR
 
 
 ## White reverse lamps.
 func set_reverse(on: bool) -> void:
-	_show("reverse", on)
+	if _nodes.has("reverse"):
+		_nodes["reverse"].visible = on
 
 
 ## Indicators: side -1 left, +1 right, 0 off; hazards blink both sides.
 func set_indicators(side: int, hazards: bool, blink_on: bool) -> void:
-	_show("ind_left", blink_on and (hazards or side < 0))
-	_show("ind_right", blink_on and (hazards or side > 0))
+	if _nodes.has("ind_left"):
+		_nodes["ind_left"].visible = blink_on and (hazards or side < 0)
+	if _nodes.has("ind_right"):
+		_nodes["ind_right"].visible = blink_on and (hazards or side > 0)
 
 
 ## Lamp centre in model space: "head_l", "head_r", "tail_l", "tail_r",
@@ -419,8 +380,10 @@ static func _scan(space: Node3D, id: String, flip := false) -> Dictionary:
 			# Material or part name, whichever the model format kept:
 			# GLB merges by material, FBX often keeps named lamp parts.
 			var label := mat_name + " " + String(mi.name).to_lower()
+			# "wheelcap_light" is a pale hubcap, not a lamp.
 			var is_lamp := _has_any(label, ["light", "lamp", "cheragh",
-					"fog", "signal", "indicator", "drl", "lens"])
+					"fog", "signal", "indicator", "drl", "lens"]) \
+					and not label.contains("wheelcap")
 			var is_glass := label.contains("glass") and not label.contains("window")
 			var is_steer := _has_any(label, ["steer", "farmoon", "gauge"]) \
 					or mat_name == "km" or mat_name == "speed"
@@ -456,19 +419,6 @@ static func _scan(space: Node3D, id: String, flip := false) -> Dictionary:
 					if absf(centre.z) < 0.80 * half.y or centre.y > 1.15 \
 							or absf(centre.x) < 0.18:
 						continue
-				# Lamp "glass" surfaces also hold rear-window pieces on some
-				# models: keep only the part inside the real lamp housing.
-				if label.contains("glass") and not _near_lamp(id, centre):
-					continue
-				# Sloped glass above the lamp line is rear window (its faces
-				# may point either way), never a lamp.
-				# Tall SUVs carry their tail lamps higher than that line.
-				var table := table_positions(id)
-				var tail_y: float = 0.0 if table.is_empty() else (table[1] as Vector3).y
-				var limit := tail_y + 0.08 if tail_y > 1.05 else 0.97
-				if label.contains("glass") and centre.z < 0.0 and centre.y > limit \
-						and absf((tri_n[0] + tri_n[1] + tri_n[2]).y / 3.0) > 0.28:
-					continue
 				tris.append([centre, tri_v, tri_n, is_lamp])
 
 	var buckets := {"head": [], "tail": [], "ind_left": [], "ind_right": [], "reverse": []}
@@ -561,21 +511,6 @@ static func _scan(space: Node3D, id: String, flip := false) -> Dictionary:
 	return {"meshes": meshes, "lens_meshes": lens_meshes,
 			"positions": positions,
 			"eye": _estimate_eye(id, steer, height)}
-
-
-## True when a point is inside the housing of a measured lamp at its end.
-static func _near_lamp(id: String, at: Vector3) -> bool:
-	var table: Array = table_positions(id)
-	if table.is_empty():
-		return true
-	# Centre high brake lamp / light bar.
-	if at.z < 0.0 and absf(at.x) <= 0.14:
-		return true
-	for row in ([0, 2] if at.z > 0.0 else [1, 3, 4]):
-		var lamp: Vector3 = table[row]
-		if absf(absf(at.x) - lamp.x) < 0.34 and absf(at.y - lamp.y) < 0.24:
-			return true
-	return false
 
 
 static func _sum_key(function: String, side: float) -> String:

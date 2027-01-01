@@ -12,6 +12,10 @@ extends RefCounted
 
 const EmbeddedAssets = preload("res://scripts/car/embedded_assets.gd")
 const CarLightsScript = preload("res://scripts/car/car_lights.gd")
+## Iranian plate texture already used by the traffic cars; the Pars model
+## ships with blank grey plates, so the sample covers them with this.
+const TEX_IRAN_PLATE: Texture2D = preload(
+		"res://assets/models/traffic/405slx.fbm/AGSPelak2.jpg")
 
 ## Fallback model when a saved choice cannot be used.
 const DEFAULT_ID := "dena-plus-new"
@@ -24,7 +28,7 @@ const ARCHIVED_IDS := {
 	"zamyad": "arisun",
 }
 
-## The 22 new FBX cars, cheapest first. "price_toman" is the approximate
+## The 22 new GLB cars, cheapest first. "price_toman" is the approximate
 ## Iranian market price in toman (shown in the garage); "price" is the coin
 ## price in the game economy (0 = owned). "hp", "top_kmh", "zero100" and
 ## "engine_cc" are the real factory figures of each model. The performance
@@ -34,91 +38,91 @@ const ARCHIVED_IDS := {
 ## "tyre" is the real factory tyre size of the model (checked on the web),
 ## used to size the wheels exactly: width, sidewall and rim diameter.
 const CARS: Array[Dictionary] = [
-	{"id": "paykan", "tyre": "175/70R13", "price": 0, "price_toman": 250000000, "name": "پیکان ۱۶۰۰", "path": "res://assets/models/cars23/ikco-paykan-1600i.fbx", "glb23": true,
-		"hp": 80, "top_kmh": 160, "zero100": 13.5, "engine_cc": 1598, "half_width": 0.82, "half_length": 2.11,
+	{"id": "paykan", "tyre": "175/70R13", "price": 0, "price_toman": 250000000, "name": "پیکان ۱۶۰۰", "path": "res://assets/models/cars23/ikco-paykan-1600i.glb", "glb23": true,
+		"hp": 71, "top_kmh": 140, "zero100": 14.3, "engine_cc": 1598, "half_width": 0.82, "half_length": 2.11,
 		"speed": 0.72, "power": 0.55, "traction": 0.72, "brake": 0.72, "handling": 0.82, "weight": 0.92,
 		"pitch": 1.22, "volume_db": 0.0},
-	{"id": "kia-pride", "tyre": "165/65R13", "price": 0, "price_toman": 320000000, "name": "کیا پراید", "path": "res://assets/models/cars23/kia-pride.fbx", "glb23": true,
-		"hp": 63, "top_kmh": 150, "zero100": 14.0, "engine_cc": 1323, "half_width": 0.82, "half_length": 2.09,
+	{"id": "kia-pride", "tyre": "165/65R13", "price": 0, "price_toman": 320000000, "name": "کیا پراید", "path": "res://assets/models/cars23/kia-pride.glb", "glb23": true,
+		"hp": 63, "top_kmh": 170, "zero100": 14.0, "engine_cc": 1323, "half_width": 0.82, "half_length": 2.09,
 		"speed": 0.78, "power": 0.65, "traction": 0.78, "brake": 0.78, "handling": 0.90, "weight": 0.87,
 		"pitch": 1.18, "volume_db": 0.0},
-	{"id": "pride-saba", "tyre": "165/65R13", "price": 0, "price_toman": 350000000, "name": "پراید صبا", "path": "res://assets/models/cars23/saipa-pride-saba.fbx", "glb23": true,
-		"hp": 63, "top_kmh": 165, "zero100": 14.5, "engine_cc": 1323, "half_width": 0.82, "half_length": 2.09,
+	{"id": "pride-saba", "tyre": "165/65R13", "price": 0, "price_toman": 350000000, "name": "پراید صبا", "path": "res://assets/models/cars23/saipa-pride-saba.glb", "glb23": true,
+		"hp": 63, "top_kmh": 170, "zero100": 14.5, "engine_cc": 1323, "half_width": 0.82, "half_length": 2.09,
 		"speed": 0.77, "power": 0.64, "traction": 0.78, "brake": 0.78, "handling": 0.88, "weight": 0.88,
 		"pitch": 1.18, "volume_db": 0.0},
-	{"id": "pride132-new", "tyre": "165/65R13", "price": 0, "price_toman": 400000000, "name": "پراید ۱۳۲", "path": "res://assets/models/cars23/saipa-pride-132.fbx", "glb23": true,
-		"hp": 63, "top_kmh": 165, "zero100": 14.0, "engine_cc": 1323, "half_width": 0.82, "half_length": 2.09,
+	{"id": "pride132-new", "tyre": "165/65R13", "price": 0, "price_toman": 400000000, "name": "پراید ۱۳۲", "path": "res://assets/models/cars23/saipa-pride-132.glb", "glb23": true,
+		"hp": 63, "top_kmh": 170, "zero100": 14.0, "engine_cc": 1323, "half_width": 0.82, "half_length": 2.09,
 		"speed": 0.78, "power": 0.65, "traction": 0.78, "brake": 0.78, "handling": 0.90, "weight": 0.87,
 		"pitch": 1.18, "volume_db": 0.0},
-	{"id": "pride111", "tyre": "165/65R13", "price": 0, "price_toman": 440000000, "name": "پراید ۱۱۱", "path": "res://assets/models/cars23/saipa-pride-111.fbx", "glb23": true,
-		"hp": 63, "top_kmh": 165, "zero100": 13.5, "engine_cc": 1323, "half_width": 0.82, "half_length": 1.95,
+	{"id": "pride111", "tyre": "165/65R13", "price": 0, "price_toman": 440000000, "name": "پراید ۱۱۱", "path": "res://assets/models/cars23/saipa-pride-111.glb", "glb23": true,
+		"hp": 71, "top_kmh": 160, "zero100": 13.4, "engine_cc": 1323, "half_width": 0.82, "half_length": 1.95,
 		"speed": 0.77, "power": 0.64, "traction": 0.79, "brake": 0.82, "handling": 0.92, "weight": 0.86,
 		"pitch": 1.18, "volume_db": 0.0},
-	{"id": "pride151", "tyre": "165/70R13", "price": 0, "price_toman": 470000000, "name": "پراید ۱۵۱", "path": "res://assets/models/cars23/saipa-pride-151.fbx", "glb23": true,
-		"hp": 63, "top_kmh": 160, "zero100": 15.0, "engine_cc": 1323, "half_width": 0.82, "half_length": 2.05,
+	{"id": "pride151", "tyre": "165/65R13", "price": 0, "price_toman": 470000000, "name": "پراید ۱۵۱", "path": "res://assets/models/cars23/saipa-pride-151.glb", "glb23": true,
+		"hp": 71, "top_kmh": 160, "zero100": 13.4, "engine_cc": 1323, "half_width": 0.82, "half_length": 2.05,
 		"speed": 0.76, "power": 0.62, "traction": 0.78, "brake": 0.80, "handling": 0.86, "weight": 0.95,
 		"pitch": 1.20, "volume_db": 0.0},
-	{"id": "tiba", "tyre": "175/70R13", "price": 0, "price_toman": 520000000, "name": "تیبا", "path": "res://assets/models/cars23/saipa-tiba.fbx", "glb23": true,
+	{"id": "tiba", "tyre": "175/70R13", "price": 0, "price_toman": 520000000, "name": "تیبا", "path": "res://assets/models/cars23/saipa-tiba.glb", "glb23": true,
 		"hp": 87, "top_kmh": 170, "zero100": 13.0, "engine_cc": 1503, "half_width": 0.82, "half_length": 2.03,
 		"speed": 0.82, "power": 0.70, "traction": 0.84, "brake": 0.88, "handling": 0.92, "weight": 0.90,
 		"pitch": 1.12, "volume_db": 0.0},
-	{"id": "arisun", "tyre": "185/65R15", "price": 0, "price_toman": 600000000, "name": "آریسان", "path": "res://assets/models/cars23/ikco-arisun.fbx", "glb23": true,
-		"hp": 86, "top_kmh": 160, "zero100": 14.0, "engine_cc": 1697, "half_width": 0.88, "half_length": 2.20,
+	{"id": "arisun", "tyre": "185/65R15", "price": 0, "price_toman": 600000000, "name": "آریسان", "path": "res://assets/models/cars23/ikco-arisun.glb", "glb23": true,
+		"hp": 86, "top_kmh": 160, "zero100": 12.7, "engine_cc": 1696, "half_width": 0.88, "half_length": 2.20,
 		"speed": 0.80, "power": 0.68, "traction": 0.80, "brake": 0.82, "handling": 0.82, "weight": 1.10,
 		"pitch": 0.92, "volume_db": 0.0},
-	{"id": "quik-r", "tyre": "185/60R14", "price": 0, "price_toman": 680000000, "name": "کوییک R", "path": "res://assets/models/cars23/saipa-quik-r.fbx", "glb23": true,
-		"hp": 87, "top_kmh": 170, "zero100": 13.0, "engine_cc": 1503, "half_width": 0.86, "half_length": 1.97,
+	{"id": "quik-r", "tyre": "185/65R14", "price": 0, "price_toman": 680000000, "name": "کوییک R", "path": "res://assets/models/cars23/saipa-quik-r.glb", "glb23": true,
+		"hp": 87, "top_kmh": 160, "zero100": 13.0, "engine_cc": 1503, "half_width": 0.86, "half_length": 1.97,
 		"speed": 0.84, "power": 0.72, "traction": 0.86, "brake": 0.90, "handling": 0.98, "weight": 0.90,
 		"pitch": 1.10, "volume_db": 0.0},
-	{"id": "runna", "tyre": "185/65R14", "price": 0, "price_toman": 720000000, "name": "رانا", "path": "res://assets/models/cars23/ikco-runna.fbx", "glb23": true,
-		"hp": 105, "top_kmh": 189, "zero100": 12.5, "engine_cc": 1587, "half_width": 0.87, "half_length": 2.12,
+	{"id": "runna", "tyre": "185/65R14", "price": 0, "price_toman": 720000000, "name": "رانا", "path": "res://assets/models/cars23/ikco-runna.glb", "glb23": true,
+		"hp": 105, "top_kmh": 189, "zero100": 12.0, "engine_cc": 1587, "half_width": 0.87, "half_length": 2.12,
 		"speed": 0.88, "power": 0.78, "traction": 0.88, "brake": 0.90, "handling": 0.92, "weight": 1.00,
 		"pitch": 1.05, "volume_db": 0.0},
-	{"id": "samand-lx", "tyre": "185/65R15", "price": 0, "price_toman": 750000000, "name": "سمند LX", "path": "res://assets/models/cars23/ikco-samand-lx.fbx", "glb23": true,
-		"hp": 100, "top_kmh": 185, "zero100": 13.0, "engine_cc": 1761, "half_width": 0.88, "half_length": 2.23,
+	{"id": "samand-lx", "tyre": "185/65R15", "price": 0, "price_toman": 750000000, "name": "سمند LX", "path": "res://assets/models/cars23/ikco-samand-lx.glb", "glb23": true,
+		"hp": 100, "top_kmh": 185, "zero100": 13.1, "engine_cc": 1761, "half_width": 0.88, "half_length": 2.23,
 		"speed": 0.90, "power": 0.80, "traction": 0.88, "brake": 0.90, "handling": 0.90, "weight": 1.08,
 		"pitch": 0.94, "volume_db": 0.0},
-	{"id": "405glx", "tyre": "185/65R14", "price": 0, "price_toman": 780000000, "name": "پژو ۴۰۵ GLX", "path": "res://assets/models/cars23/peugeot-405-glx.fbx", "glb23": true,
-		"hp": 97, "top_kmh": 185, "zero100": 12.0, "engine_cc": 1761, "half_width": 0.87, "half_length": 2.18,
+	{"id": "405glx", "tyre": "185/65R14", "price": 0, "price_toman": 780000000, "name": "پژو ۴۰۵ GLX", "path": "res://assets/models/cars23/peugeot-405-glx.glb", "glb23": true,
+		"hp": 100, "top_kmh": 190, "zero100": 11.0, "engine_cc": 1761, "half_width": 0.87, "half_length": 2.18,
 		"speed": 0.92, "power": 0.83, "traction": 0.90, "brake": 0.91, "handling": 0.93, "weight": 1.06,
 		"pitch": 0.90, "volume_db": 0.0},
-	{"id": "405slx-new", "tyre": "185/65R14", "price": 0, "price_toman": 820000000, "name": "پژو ۴۰۵ SLX", "path": "res://assets/models/cars23/peugeot-405-slx.fbx", "glb23": true,
-		"hp": 105, "top_kmh": 190, "zero100": 11.5, "engine_cc": 1587, "half_width": 0.87, "half_length": 2.18,
+	{"id": "405slx-new", "tyre": "185/65R14", "price": 0, "price_toman": 820000000, "name": "پژو ۴۰۵ SLX", "path": "res://assets/models/cars23/peugeot-405-slx.glb", "glb23": true,
+		"hp": 108, "top_kmh": 190, "zero100": 13.2, "engine_cc": 1587, "half_width": 0.87, "half_length": 2.18,
 		"speed": 0.90, "power": 0.80, "traction": 0.89, "brake": 0.90, "handling": 0.92, "weight": 1.06,
 		"pitch": 0.92, "volume_db": 0.0},
-	{"id": "tondar90", "tyre": "185/65R15", "price": 0, "price_toman": 880000000, "name": "تندر ۹۰", "path": "res://assets/models/cars23/saipa-tiba-2.fbx", "glb23": true,
-		"hp": 105, "top_kmh": 175, "zero100": 10.5, "engine_cc": 1598, "half_width": 0.87, "half_length": 2.10,
+	{"id": "tondar90", "tyre": "185/65R15", "price": 0, "price_toman": 880000000, "name": "تندر ۹۰", "path": "res://assets/models/cars23/saipa-tiba-2.glb", "glb23": true,
+		"hp": 105, "top_kmh": 175, "zero100": 10.2, "engine_cc": 1598, "half_width": 0.87, "half_length": 2.10,
 		"speed": 0.87, "power": 0.76, "traction": 0.85, "brake": 0.92, "handling": 0.90, "weight": 1.02,
 		"pitch": 0.96, "volume_db": 0.0},
-	{"id": "206xs", "tyre": "185/65R14", "price": 0, "price_toman": 920000000, "name": "پژو ۲۰۶ XS", "path": "res://assets/models/cars23/peugeot-206-xs.fbx", "glb23": true,
-		"hp": 110, "top_kmh": 193, "zero100": 9.6, "engine_cc": 1587, "half_width": 0.83, "half_length": 1.90,
+	{"id": "206xs", "tyre": "185/65R14", "price": 0, "price_toman": 920000000, "name": "پژو ۲۰۶", "path": "res://assets/models/cars23/peugeot-206.glb", "glb23": true,
+		"hp": 105, "top_kmh": 193, "zero100": 11.6, "engine_cc": 1587, "half_width": 0.83, "half_length": 1.91,
 		"speed": 0.90, "power": 0.82, "traction": 0.91, "brake": 0.96, "handling": 1.05, "weight": 0.92,
 		"pitch": 1.10, "volume_db": 0.0},
-	{"id": "pars-tu5", "tyre": "185/65R15", "price": 0, "price_toman": 980000000, "name": "پژو پارس TU5", "path": "res://assets/models/cars23/ikco-peugeot-pars-tu5.fbx", "glb23": true,
-		"hp": 105, "top_kmh": 190, "zero100": 11.5, "engine_cc": 1587, "half_width": 0.88, "half_length": 2.22,
+	{"id": "pars-tu5", "tyre": "185/65R15", "price": 0, "price_toman": 980000000, "name": "پژو پارس TU5", "path": "res://assets/models/cars23/ikco-peugeot-pars-tu5.glb", "glb23": true,
+		"hp": 105, "top_kmh": 190, "zero100": 13.2, "engine_cc": 1587, "half_width": 0.88, "half_length": 2.22,
 		"speed": 0.94, "power": 0.88, "traction": 0.90, "brake": 0.92, "handling": 0.94, "weight": 1.05,
 		"pitch": 0.98, "volume_db": 0.0},
-	{"id": "xantia", "tyre": "185/65R15", "price": 0, "price_toman": 1050000000, "name": "زانتیا", "path": "res://assets/models/cars23/citroen-xantia.fbx", "glb23": true,
-		"hp": 135, "top_kmh": 205, "zero100": 9.5, "engine_cc": 1998, "half_width": 0.88, "half_length": 2.19,
+	{"id": "xantia", "tyre": "185/65R15", "price": 0, "price_toman": 1050000000, "name": "زانتیا", "path": "res://assets/models/cars23/citroen-xantia.glb", "glb23": true,
+		"hp": 135, "top_kmh": 203, "zero100": 9.5, "engine_cc": 1998, "half_width": 0.88, "half_length": 2.19,
 		"speed": 0.98, "power": 0.95, "traction": 0.92, "brake": 0.95, "handling": 0.95, "weight": 1.05,
 		"pitch": 0.88, "volume_db": 0.0},
-	{"id": "207", "tyre": "185/65R14", "price": 0, "price_toman": 1150000000, "name": "پژو ۲۰۷", "path": "res://assets/models/cars23/peugeot-207.fbx", "glb23": true,
+	{"id": "207", "tyre": "185/65R14", "price": 0, "price_toman": 1150000000, "name": "پژو ۲۰۷", "path": "res://assets/models/cars23/peugeot-207.glb", "glb23": true,
 		"hp": 105, "top_kmh": 190, "zero100": 11.0, "engine_cc": 1587, "half_width": 0.87, "half_length": 1.99,
 		"speed": 0.92, "power": 0.85, "traction": 0.92, "brake": 0.96, "handling": 1.02, "weight": 0.95,
 		"pitch": 1.05, "volume_db": 0.0},
-	{"id": "shahin", "tyre": "185/65R15", "price": 0, "price_toman": 1200000000, "name": "شاهین", "path": "res://assets/models/cars23/saipa-shahin.fbx", "glb23": true,
+	{"id": "shahin", "tyre": "185/65R15", "price": 0, "price_toman": 1200000000, "name": "شاهین", "path": "res://assets/models/cars23/saipa-shahin.glb", "glb23": true,
 		"hp": 110, "top_kmh": 190, "zero100": 12.0, "engine_cc": 1497, "half_width": 0.90, "half_length": 2.20,
 		"speed": 0.94, "power": 0.88, "traction": 0.92, "brake": 0.94, "handling": 0.95, "weight": 1.05,
 		"pitch": 0.96, "volume_db": 0.0},
-	{"id": "tara", "tyre": "205/55R16", "price": 0, "price_toman": 1250000000, "name": "تارا", "path": "res://assets/models/cars23/ikco-tara.fbx", "glb23": true,
+	{"id": "tara", "tyre": "205/55R16", "price": 0, "price_toman": 1250000000, "name": "تارا", "path": "res://assets/models/cars23/ikco-tara.glb", "glb23": true,
 		"hp": 113, "top_kmh": 190, "zero100": 12.5, "engine_cc": 1587, "half_width": 0.90, "half_length": 2.24,
 		"speed": 0.96, "power": 0.90, "traction": 0.92, "brake": 0.94, "handling": 0.96, "weight": 1.04,
 		"pitch": 0.97, "volume_db": 0.0},
-	{"id": "dena-plus-new", "tyre": "205/50R16", "price": 0, "price_toman": 1350000000, "name": "دنا پلاس", "path": "res://assets/models/cars23/ikco-dena-plus.fbx", "glb23": true,
+	{"id": "dena-plus-new", "tyre": "205/50R16", "price": 0, "price_toman": 1350000000, "name": "دنا پلاس", "path": "res://assets/models/cars23/ikco-dena-plus.glb", "glb23": true,
 		"hp": 115, "top_kmh": 190, "zero100": 12.0, "engine_cc": 1648, "half_width": 0.90, "half_length": 2.25,
 		"speed": 1.00, "power": 1.00, "traction": 1.00, "brake": 1.00, "handling": 1.00, "weight": 1.00,
 		"pitch": 1.00, "volume_db": 0.0},
-	{"id": "tiggo8", "tyre": "235/55R18", "price": 0, "price_toman": 3900000000, "name": "چری تیگو ۸ پرو", "path": "res://assets/models/cars23/chery-tiggo-8-pro.fbx", "glb23": true,
+	{"id": "tiggo8", "tyre": "235/50R19", "price": 0, "price_toman": 3900000000, "name": "چری تیگو ۸ پرو", "path": "res://assets/models/cars23/chery-tiggo-8-pro.glb", "glb23": true,
 		"hp": 197, "top_kmh": 200, "zero100": 8.9, "engine_cc": 1598, "half_width": 0.93, "half_length": 2.33,
 		"speed": 1.02, "power": 1.05, "traction": 0.95, "brake": 1.00, "handling": 0.95, "weight": 1.25,
 		"pitch": 0.85, "volume_db": 0.0},
@@ -378,7 +382,7 @@ static func _load_index(section: String, id: String, count: int) -> int:
 	return clampi(int(Economy.get_value(section, id, 0)), 0, count - 1)
 
 
-## True for the body-paint material of a new model. The converted FBXs name
+## True for the body-paint material of a new model. The converted models name
 ## it paint_white, paint_white.001, paint_white_mat4 and the like (the extra
 ## ones are the colour-matched bumpers and mirrors), so a prefix match is
 ## what paints the whole body. Glass, lamps, tyres, rims, plates, chrome
@@ -422,6 +426,185 @@ static func paint(model: Node, id: String,
 				body.resource_name = key
 				made[key] = body
 			mesh_instance.set_surface_override_material(surface, made[key])
+
+
+## Cars that already use the realistic material pass below. Pars TU5 is the
+## sample Amirali asked for; when he approves it, the other ids are added
+## here one by one and the same pass applies to them.
+const REALISTIC_SAMPLE: Array[String] = ["pars-tu5", "206xs"]
+
+
+## Realistic PBR pass over the imported materials of one car. The converted
+## models arrive with roughness 1.0 on nearly every textured surface, which
+## is why the cars look flat and toy-like: no sky reflection on the paint
+## clearcoat, no gloss on the lamp lenses, grey plastic and clear glass.
+## This pass only retunes how each existing surface reacts to light; it
+## never touches a texture, a mesh or the dashboard colours, and the body
+## paint keeps the saved garage colour (paint() ran before this).
+static func apply_realistic_materials(model: Node, id: String) -> void:
+	if not REALISTIC_SAMPLE.has(id):
+		return
+	var made := {}
+	for node in model.find_children("*", "MeshInstance3D", true, false):
+		var mesh_instance := node as MeshInstance3D
+		if mesh_instance.mesh == null:
+			continue
+		for surface in mesh_instance.mesh.get_surface_count():
+			var active := mesh_instance.get_active_material(surface) \
+					as StandardMaterial3D
+			if active == null:
+				continue
+			var key := String(active.resource_name)
+			if key == "":
+				continue
+			if not made.has(key):
+				made[key] = _realistic_material(active, key, id)
+			if made[key] != null:
+				mesh_instance.set_surface_override_material(surface, made[key])
+
+
+## One retuned copy of a material, classified by its converted name.
+## Returns null to keep the imported material exactly as it is.
+static func _realistic_material(source: StandardMaterial3D,
+		key: String, id := "") -> StandardMaterial3D:
+	var mat := source.duplicate() as StandardMaterial3D
+	var lower := key.to_lower()
+	if is_body_paint(key):
+		# Real car paint: a slightly rough colour coat under a smooth
+		# clearcoat that mirrors the sky. Metallic stays as the chosen
+		# garage finish set it, so gloss/metallic/matte still differ.
+		if mat.clearcoat_enabled:
+			# Near-white paint blows out to flat paper under a bright sky;
+			# a touch darker keeps the panel shading and sky reflection.
+			if mat.albedo_color.get_luminance() > 0.8:
+				if id == "206xs":
+					# The Iranian 206 is plain neutral white; the
+					# blue-weighted darkening above gave this shell a
+					# grey-blue cast Amirali flagged as a body bug.
+					var shade := 0.80
+					mat.albedo_color = Color(mat.albedo_color.r * shade,
+							mat.albedo_color.g * shade,
+							mat.albedo_color.b * shade, mat.albedo_color.a)
+				else:
+					mat.albedo_color = Color(mat.albedo_color.r * 0.74,
+							mat.albedo_color.g * 0.75,
+							mat.albedo_color.b * 0.78, mat.albedo_color.a)
+			mat.roughness = maxf(mat.roughness, 0.34 if id == "206xs" else 0.38)
+			mat.clearcoat = 1.0
+			mat.clearcoat_roughness = 0.12
+			mat.metallic_specular = 0.5
+			# White car paint is not metal; the earlier metalness mirrored
+			# the bright sky and washed the panels and door lines out.
+			mat.metallic = minf(mat.metallic, 0.08)
+	elif lower.contains("glass") and not lower.contains("texture"):
+		# Tinted glass: dark, glossy and reflective, interior still visible.
+		mat.albedo_color = Color(0.08, 0.09, 0.10, 0.48) if id == "206xs" \
+				else Color(0.07, 0.10, 0.13, 0.55)
+		mat.metallic = 0.85
+		mat.roughness = 0.06
+		mat.metallic_specular = 1.0
+		mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	elif lower.contains("glass"):
+		mat.roughness = 0.10
+		mat.metallic_specular = 0.9
+	elif (lower.contains("light") or lower.contains("cheragh") \
+			or lower.contains("lens")) and not lower.contains("wheelcap"):
+		# Lamp lens over its reflector texture: glossy clear plastic.
+		mat.roughness = 0.12
+		mat.metallic = 0.10
+		mat.metallic_specular = 0.9
+		mat.clearcoat_enabled = true
+		mat.clearcoat = 1.0
+		mat.clearcoat_roughness = 0.08
+		if id == "206xs":
+			# This model's lamp textures are already the real colours
+			# (clear ribbed head lens, amber indicator, red ribbed tail),
+			# but under the game sun they washed out to invisible white
+			# at the front and pale pink at the rear. Deepen each one
+			# toward its real colour; the textures stay untouched.
+			if lower.contains("reflector"):
+				# Dark chrome housing so the lamp outline reads
+				# against the white body, like the real 206.
+				mat.albedo_color = Color(0.30, 0.32, 0.35)
+				mat.metallic = 0.85
+				mat.roughness = 0.28
+			elif lower.contains("lens_clear"):
+				mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+				mat.albedo_color = Color(0.72, 0.80, 0.88, 0.16)
+				mat.roughness = 0.05
+			elif mat.albedo_texture != null and lower.contains("rear"):
+				mat.albedo_color = Color(1.05, 0.42, 0.42)
+				mat.emission_enabled = true
+				mat.emission = Color(1.0, 0.22, 0.16)
+				mat.emission_texture = mat.albedo_texture
+				mat.emission_energy_multiplier = 0.30
+			elif mat.albedo_texture != null and lower.contains("guide"):
+				mat.albedo_color = Color(1.05, 0.72, 0.30)
+				mat.emission_enabled = true
+				mat.emission = Color(1.0, 0.45, 0.05)
+				mat.emission_texture = mat.albedo_texture
+				mat.emission_energy_multiplier = 0.25
+			elif mat.albedo_texture != null:
+				# Head lens: grey it down so the ribs and reflector
+				# circles show instead of blowing out to body white.
+				mat.albedo_color = Color(0.78, 0.82, 0.86)
+	elif lower.contains("wheelcap"):
+		# Pale hubcaps blew out to flat white discs in the sun.
+		mat.albedo_color = Color(0.58, 0.59, 0.60)
+		mat.roughness = 0.45
+		mat.metallic_specular = 0.5
+	elif lower.contains("metall") or lower.contains("chrome") \
+			or lower.contains("rim"):
+		if mat.albedo_texture == null:
+			mat.albedo_color = Color(0.52, 0.54, 0.57)
+		mat.metallic = 0.95
+		mat.roughness = 0.22
+		mat.metallic_specular = 0.9
+	elif lower.contains("tire") or lower.contains("tyre"):
+		# Matte rubber; the tread texture and normal map stay untouched.
+		mat.roughness = 0.92
+		mat.metallic = 0.0
+		mat.metallic_specular = 0.22
+		if mat.albedo_texture == null:
+			mat.albedo_color = Color(0.045, 0.045, 0.05)
+	elif lower.contains("blue") or lower.contains("plain_dark"):
+		# The Pars trim strip, bumper strip, window outline and lower
+		# grille carry a bright cyan "blue" texture in the source model;
+		# on the real car all of these are black. Drop the cyan texture
+		# and make them satin black trim like the rest of the mouldings.
+		mat.albedo_texture = null
+		mat.albedo_color = Color(0.03, 0.03, 0.035)
+		mat.roughness = 0.5
+		mat.metallic = 0.0
+		mat.metallic_specular = 0.4
+		mat.clearcoat_enabled = false
+	elif lower.contains("black") or lower.contains("plastic"):
+		# Satin black trim and plastic, deep instead of washed grey.
+		mat.roughness = 0.52
+		mat.metallic = 0.0
+		mat.metallic_specular = 0.38
+		if mat.albedo_texture == null:
+			mat.albedo_color = Color(0.035, 0.035, 0.04)
+	elif lower.contains("dash") or lower.contains("monitor") \
+			or lower.contains("interior") or lower.contains("crem") \
+			or lower.contains("brown"):
+		# Cabin: only the light response, colours and textures untouched.
+		mat.roughness = 0.85
+		mat.metallic_specular = 0.3
+	elif mat.albedo_texture != null and mat.roughness >= 0.99:
+		# Any other textured detail (badges, plate, grille, side trim):
+		# a light clearcoat so it stops looking like flat paper.
+		mat.roughness = 0.38
+		mat.metallic_specular = 0.55
+		mat.clearcoat_enabled = true
+		mat.clearcoat = 0.7
+		mat.clearcoat_roughness = 0.12
+	else:
+		return null
+	mat.texture_filter = \
+			BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+	mat.resource_name = key
+	return mat
 
 
 ## Selects an owned car. A locked or archived car cannot be selected.
@@ -471,7 +654,7 @@ static func build_model(id: String) -> Node3D:
 	var model := EmbeddedAssets.load_model(String(car["path"]))
 	if model == null:
 		return null
-	# The converted FBXs face -Z; the game models face +Z.
+	# The converted models face -Z; the game models face +Z.
 	var wrapper := Node3D.new()
 	wrapper.name = "Car23_" + String(car["id"])
 	wrapper.rotation.y = PI
@@ -479,9 +662,45 @@ static func build_model(id: String) -> Node3D:
 	add_real_tyres(wrapper, String(car["id"]))
 	paint(wrapper, String(car["id"]))
 	paint_rims(wrapper, String(car["id"]))
+	apply_realistic_materials(wrapper, String(car["id"]))
 	# Correct off-state lamp colours (red tail, amber indicators,
 	# clear head/reverse) over the original lens textures.
 	CarLightsScript.apply_lens_colors(wrapper, String(car["id"]))
+	if String(car["id"]) == "tiggo8":
+		# The source model carries a green plate; cover it with a white
+		# Iranian-style plate at the same place (rear faces -Z here).
+		var plate := MeshInstance3D.new()
+		plate.name = "RearPlateWhite"
+		var quad := QuadMesh.new()
+		quad.size = Vector2(0.62, 0.19)
+		plate.mesh = quad
+		var plate_mat := StandardMaterial3D.new()
+		plate_mat.albedo_texture = TEX_IRAN_PLATE
+		plate_mat.roughness = 0.4
+		plate_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+		plate.material_override = plate_mat
+		plate.position = Vector3(0.0, 1.04, 2.44)
+		plate.rotation.y = PI
+		wrapper.add_child(plate)
+	if String(car["id"]) == "pars-tu5":
+		# The source Pars has blank grey plates front and rear; cover
+		# them with the Iranian plate texture at the same places.
+		# Wrapper is rotated PI, so local +Z is the car's rear.
+		for spec in [[Vector3(0.30, 0.56, -2.24), PI],
+				[Vector3(-0.10, 0.84, 2.255), 0.0]]:
+			var plate := MeshInstance3D.new()
+			plate.name = "IranPlate"
+			var quad := QuadMesh.new()
+			quad.size = Vector2(0.44, 0.11) if spec[1] > 0.0 else Vector2(0.52, 0.13)
+			plate.mesh = quad
+			var plate_mat := StandardMaterial3D.new()
+			plate_mat.albedo_texture = TEX_IRAN_PLATE
+			plate_mat.roughness = 0.35
+			plate_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+			plate.material_override = plate_mat
+			plate.position = spec[0]
+			plate.rotation.y = spec[1]
+			wrapper.add_child(plate)
 	# The saved exhaust: the sport muffler model, or factory (nothing added).
 	SportExhaust.apply(wrapper, String(car["id"]),
 			exhaust_index(String(car["id"])))
@@ -608,7 +827,10 @@ static func add_real_tyres(wrapper: Node3D, id: String) -> void:
 				outward * (absf(old_centre.x) + box.size.x * 0.5
 						- target_width * 0.5),
 				target_diameter * 0.5, old_centre.z)
-		var factors := Vector3(target_width / box.size.x,
+		# Thin sidewall discs (Tiggo) must not be stretched by the width
+		# factor: it threw them metres away from the car as floating rings.
+		var factors := Vector3(
+				target_width / box.size.x if box.size.x >= 0.08 else 1.0,
 				target_diameter / box.size.y,
 				target_diameter / box.size.z)
 		# Scale the whole original wheel (tyre, rim, hub) to the real size.

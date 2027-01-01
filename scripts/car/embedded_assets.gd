@@ -1,11 +1,11 @@
 extends RefCounted
-## Loads binary assets (car FBXs, garage thumbnails) that cannot be pushed
+## Loads binary assets (car models, garage thumbnails) that cannot be pushed
 ## to GitHub as binaries: each one also lives next to the original as a
 ## base64 "<file>.txt" (split into "<file>.txt.1", ".txt.2", ... when large).
 ## When the original FBX file is present it is loaded through Godot's FBX
 ## importer; on a fresh GitHub clone only the .txt exists, so the FBX is
 ## decoded from it and parsed at runtime with FBXDocument instead, and the
-## game runs complete either way. The model source in the project is FBX.
+## game runs complete either way. The garage car models are GLB; the archived FBXs stay in place.
 
 static var _fbx_bytes: Dictionary = {}
 static var _textures: Dictionary = {}
@@ -22,6 +22,7 @@ static func load_model(path: String) -> Node3D:
 			if packed_glb != null:
 				var glb_instance := packed_glb.instantiate() as Node3D
 				if glb_instance != null:
+					_fix_fbx_materials(glb_instance)
 					return glb_instance
 		var glb_bytes := FileAccess.get_file_as_bytes(path) \
 				if FileAccess.file_exists(path) \
@@ -73,6 +74,9 @@ static func _glb_scene(bytes: PackedByteArray) -> Node3D:
 	var scene := doc.generate_scene(state) as Node3D
 	if scene != null:
 		_convert_importer_meshes(scene)
+		# GLB shells exported from the converted FBXs keep some flipped
+		# faces and plain glass; the same material fixes apply.
+		_fix_fbx_materials(scene)
 	return scene
 
 

@@ -39,7 +39,7 @@ const MODEL_SPECS := {
 	"405glx": {"half_width": 0.87, "half_length": 2.18, "mass": 1150.0},
 	"tondar90": {"half_width": 0.87, "half_length": 2.10, "mass": 1100.0},
 	"pars-tu5": {"half_width": 0.88, "half_length": 2.22, "mass": 1200.0},
-	"206xs": {"half_width": 0.83, "half_length": 1.90, "mass": 1050.0},
+	"206xs": {"half_width": 0.83, "half_length": 1.91, "mass": 1050.0},
 	"shahin": {"half_width": 0.90, "half_length": 2.20, "mass": 1250.0},
 	"tara": {"half_width": 0.90, "half_length": 2.24, "mass": 1250.0},
 	"dena-plus-new": {"half_width": 0.90, "half_length": 2.25, "mass": 1300.0},
@@ -92,7 +92,6 @@ const BLINK_PERIOD := 0.7
 ## Cars farther than this from the camera are hidden (the fog is already thick
 ## at this distance), which cuts draw calls on Android.
 const VISIBILITY_RANGE := 330.0
-const LAMP_RANGE := 220.0
 
 var active := false
 ## True only for the stand-in that represents the player in traffic sensing.
@@ -156,14 +155,13 @@ var _opaque_keys: PackedStringArray = PackedStringArray()
 var _clear_keys: PackedStringArray = PackedStringArray()
 var _applied_color := Color(-1.0, -1.0, -1.0)
 var _applied_model := ""
-var _lamps: Dictionary = {}  # function name -> MeshInstance3D
-var _tail_material: Material = null
-var _brake_material: Material = null
-## True while this car brakes or stands still.
-var braking := false
+var _lamps: Array[MeshInstance3D] = []
+var _night_lamps: Array[MeshInstance3D] = []
 ## Set by the weather: head and tail lamps lit at sunset, night and rain.
 static var night_lights := false
 var _blink := 0.0
+
+static var _lamp_mesh: BoxMesh = null
 
 
 ## Shows the chosen imported model with the chosen paint colour.
@@ -275,41 +273,36 @@ func is_aggressive_pickup() -> bool:
 	return model_id == AGGRESSIVE_MODEL and driver == Driver.AGGRESSIVE
 
 
-## Lamps are copies of this model's own lamp geometry (see CarLights), so
-## they sit inside the original housings. One node per function, mesh and
-## material shared by every car of the model; hidden nodes cost nothing.
+## Four small amber lamps at the corners, shared mesh and material.
 func _place_lamps() -> void:
-	var lamps: Dictionary = TrafficModelCache.get_cache(model_id).get("lamps", {})
-	for key in ["head", "tail", "ind_left", "ind_right"]:
-		var node: MeshInstance3D = _lamps.get(key)
-		if node == null:
-			node = MeshInstance3D.new()
-			node.name = "Lamp_" + key
-			node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-			node.visibility_range_end = LAMP_RANGE
-			# Lamp geometry faces +Z, traffic cars face -Z.
-			node.rotation.y = PI
-			add_child(node)
-			_lamps[key] = node
-		var entry: Array = lamps.get(key, [])
-		node.mesh = null if entry.is_empty() else entry[0] as Mesh
-		node.material_override = null if entry.is_empty() else entry[1] as Material
-		node.visible = false
-	_brake_material = null
-	_tail_material = null
-	if lamps.has("tail"):
-		_tail_material = lamps["tail"][1]
-		_brake_material = lamps["brake"][1]
-	_show_running_lamps()
-
-
-func _show_running_lamps() -> void:
-	if _lamps.is_empty():
-		return
-	(_lamps["head"] as MeshInstance3D).visible = night_lights
-	var tail: MeshInstance3D = _lamps["tail"]
-	tail.visible = night_lights or braking
-	tail.material_override = _brake_material if braking else _tail_material
+	if _lamp_mesh == null:
+		var material := StandardMaterial3D.new()
+		material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		material.albedo_color = Color(1.0, 0.55, 0.05)
+		_lamp_mesh = BoxMesh.new()
+		_lamp_mesh.size = Vector3(0.18, 0.09, 0.08)
+		_lamp_mesh.material = material
+	while _lamps.size() < 4:
+		var lamp := MeshInstance3D.new()
+		lamp.mesh = _lamp_mesh
+		lamp.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		lamp.visibility_range_end = 180.0
+		lamp.visible = false
+		add_child(lamp)
+		_lamps.append(lamp)
+	# Indicators sit in the real lamp clusters of this model (measured
+	# table in CarLights), not at generic body corners.
+	var table := CarLights.table_positions(model_id)
+	for i in 4:
+		var side := -1.0 if i % 2 == 0 else 1.0
+		var end := -1.0 if i < 2 else 1.0
+		var at := Vector3(side * (half_width - 0.14), 0.72, end * (half_length - 0.02))
+		var row := 2 if end < 0.0 else 3
+		if table.size() > row:
+			var measured: Vector3 = table[row]
+			at = Vector3(side * absf(measured.x), measured.y, -measured.z)
+		_lamps[i].position = at
+	_place_night_lamps()
 
 
 ## Puts the car in a lane at a Z position with a direction and a speed.
@@ -335,10 +328,8 @@ func place(p_lane: int, lane_x: float, z: float, p_direction: int, p_speed: floa
 	stun_time = 0.0
 	yaw_kick = 0.0
 	crash_cooldown = 0.0
-	braking = false
 	rotation.y = 0.0 if direction < 0 else PI
 	_set_lamps(0.0, false)
-	_show_running_lamps()
 
 
 func deactivate() -> void:
@@ -440,13 +431,44 @@ func drive(delta: float, wanted_accel: float) -> void:
 	_update_lamps(delta)
 
 
+## Head lamps (warm white, front -Z) and tail lamps (red) for the night.
+func _place_night_lamps() -> void:
+	while _night_lamps.size() < 4:
+		var lamp := MeshInstance3D.new()
+		var mesh := BoxMesh.new()
+		mesh.size = Vector3(0.30, 0.11, 0.04)
+		var material := StandardMaterial3D.new()
+		material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		material.emission_enabled = true
+		material.emission_energy_multiplier = 2.4
+		mesh.material = material
+		lamp.mesh = mesh
+		lamp.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		lamp.visibility_range_end = 220.0
+		add_child(lamp)
+		_night_lamps.append(lamp)
+	var table := CarLights.table_positions(model_id)
+	for i in 4:
+		var side := -1.0 if i % 2 == 0 else 1.0
+		var front := i < 2
+		var lamp := _night_lamps[i]
+		lamp.position = Vector3(side * (half_width - 0.27), 0.74 if front else 0.78,
+				(-half_length + 0.06) if front else (half_length - 0.06))
+		var row := 0 if front else 1
+		if table.size() > row:
+			var measured: Vector3 = table[row]
+			lamp.position = Vector3(side * absf(measured.x), measured.y,
+					-measured.z + (-0.02 if front else 0.02))
+		var color := Color(1.0, 0.94, 0.78) if front else Color(1.0, 0.10, 0.08)
+		var material := (lamp.mesh as BoxMesh).material as StandardMaterial3D
+		material.albedo_color = color
+		material.emission = color
+		lamp.visible = night_lights
+
+
 func _update_lamps(delta: float) -> void:
-	# Brake lamps, with hysteresis so they do not flicker.
-	if accel < -1.2 or speed < 0.3:
-		braking = true
-	elif accel > -0.5 and speed > 0.8:
-		braking = false
-	_show_running_lamps()
+	for lamp in _night_lamps:
+		lamp.visible = night_lights
 	var hazard := stun_time > 0.0
 	var side := 0.0
 	# World +X is the car's right side when it drives toward -Z.
@@ -463,10 +485,9 @@ func _update_lamps(delta: float) -> void:
 
 
 func _set_lamps(side: float, all: bool) -> void:
-	if _lamps.is_empty():
-		return
-	(_lamps["ind_left"] as MeshInstance3D).visible = all or side < 0.0
-	(_lamps["ind_right"] as MeshInstance3D).visible = all or side > 0.0
+	for i in _lamps.size():
+		var lamp_side := -1.0 if i % 2 == 0 else 1.0
+		_lamps[i].visible = all or lamp_side == side
 
 
 ## Current velocity on the road plane as Vector2(world X, world Z) in m/s.

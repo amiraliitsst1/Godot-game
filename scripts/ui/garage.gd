@@ -276,6 +276,13 @@ func _build_world(view: SubViewport) -> void:
 	environment.ambient_light_color = Color(0.55, 0.6, 0.72)
 	environment.ambient_light_energy = 0.5
 	environment.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
+	# Same ACES look as the game, so the paint gloss the player picks in
+	# the garage is the gloss he drives with.
+	environment.tonemap_mode = Environment.TONE_MAPPER_ACES
+	environment.tonemap_exposure = 0.95
+	environment.adjustment_enabled = true
+	environment.adjustment_contrast = 1.04
+	environment.adjustment_saturation = 1.04
 	var world := WorldEnvironment.new()
 	world.environment = environment
 	view.add_child(world)

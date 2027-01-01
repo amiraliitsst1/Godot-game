@@ -357,20 +357,21 @@ func _apply_weather() -> void:
 		return
 	var sky := _environment.sky.sky_material as ProceduralSkyMaterial if _environment.sky != null else null
 	# [sky top, sky horizon, ground, sun colour, sun energy, ambient colour,
-	#  ambient energy, fog colour, fog begin, fog end, headlight energy]
+	#  ambient energy, fog colour, fog begin, fog end, headlight energy,
+	#  ridge tint, ACES exposure]
 	var presets := {
 		DAY: [Color(0.24, 0.48, 0.84), Color(0.7, 0.8, 0.9), Color(0.58, 0.52, 0.4),
-			Color.WHITE, 1.15, Color(0.68, 0.74, 0.84), 0.9,
-			Color(0.72, 0.8, 0.9), 130.0, 370.0, 0.0, Color.WHITE],
+			Color.WHITE, 1.15, Color(0.68, 0.74, 0.84), 0.7,
+			Color(0.72, 0.8, 0.9), 130.0, 370.0, 0.0, Color.WHITE, 0.88],
 		SUNSET: [Color(0.16, 0.22, 0.48), Color(0.98, 0.52, 0.26), Color(0.36, 0.24, 0.18),
 			Color(1.0, 0.55, 0.3), 1.25, Color(0.55, 0.4, 0.42), 0.75,
-			Color(0.85, 0.55, 0.42), 110.0, 340.0, 1.6, Color(0.92, 0.58, 0.47)],
+			Color(0.85, 0.55, 0.42), 110.0, 340.0, 1.6, Color(0.92, 0.58, 0.47), 0.92],
 		NIGHT: [Color(0.012, 0.02, 0.05), Color(0.05, 0.08, 0.16), Color(0.02, 0.02, 0.03),
 			Color(0.55, 0.65, 0.9), 0.22, Color(0.25, 0.32, 0.5), 0.55,
-			Color(0.04, 0.06, 0.11), 60.0, 260.0, 5.0, Color(0.13, 0.17, 0.30)],
+			Color(0.04, 0.06, 0.11), 60.0, 260.0, 5.0, Color(0.13, 0.17, 0.30), 1.15],
 		RAIN: [Color(0.22, 0.27, 0.34), Color(0.45, 0.5, 0.56), Color(0.3, 0.3, 0.28),
 			Color(0.8, 0.85, 0.92), 0.55, Color(0.5, 0.55, 0.62), 0.8,
-			Color(0.5, 0.55, 0.62), 55.0, 240.0, 3.2, Color(0.52, 0.58, 0.66)],
+			Color(0.5, 0.55, 0.62), 55.0, 240.0, 3.2, Color(0.52, 0.58, 0.66), 1.0],
 	}
 	var preset: Array = presets[_weather]
 	if sky != null:
@@ -394,6 +395,9 @@ func _apply_weather() -> void:
 	_environment.fog_depth_begin = float(preset[8])
 	_environment.fog_depth_end = float(preset[9])
 	_headlight_energy = float(preset[10])
+	# ACES tonemap (main.tscn) needs a per-weather exposure so night and
+	# rain do not go muddy while day whites stop blowing out.
+	_environment.tonemap_exposure = float(preset[12])
 	_lights_on = _weather != DAY
 	_apply_headlights()
 	if _scenery != null:

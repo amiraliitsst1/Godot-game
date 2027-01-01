@@ -2,49 +2,43 @@ class_name TrafficModelCache
 extends RefCounted
 ## Builds (once per model) the merged mesh of a traffic car: one surface per
 ## material group, so a whole car needs one MeshInstance3D per group instead of
-## the 13-29 separate mesh nodes of the imported FBX. Every car of the same
+## the 13-29 separate mesh nodes of the imported GLB. Every car of the same
 ## model shares the merged mesh; only the paint material differs per car.
 ## The police car is the Samand with the police kit of PoliceCarKit.
 
 const EmbeddedAssets = preload("res://scripts/car/embedded_assets.gd")
 
 ## Only the dormant police model still comes from an old file; every spawned
-## traffic car is one of the 22 new FBX models (paths of the garage catalog,
+## traffic car is one of the 22 new GLB models (paths of the garage catalog,
 ## loaded lazily so unused models cost nothing).
 const MODEL_SCENES := {
 	"police": preload("res://assets/models/traffic/samand.glb"),
 }
 
 const GLB23_PATHS := {
-	"paykan": "res://assets/models/cars23/ikco-paykan-1600i.fbx",
-	"kia-pride": "res://assets/models/cars23/kia-pride.fbx",
-	"pride-saba": "res://assets/models/cars23/saipa-pride-saba.fbx",
-	"pride132-new": "res://assets/models/cars23/saipa-pride-132.fbx",
-	"pride111": "res://assets/models/cars23/saipa-pride-111.fbx",
-	"pride151": "res://assets/models/cars23/saipa-pride-151.fbx",
-	"tiba": "res://assets/models/cars23/saipa-tiba.fbx",
-	"arisun": "res://assets/models/cars23/ikco-arisun.fbx",
-	"quik-r": "res://assets/models/cars23/saipa-quik-r.fbx",
-	"runna": "res://assets/models/cars23/ikco-runna.fbx",
-	"samand-lx": "res://assets/models/cars23/ikco-samand-lx.fbx",
-	"405glx": "res://assets/models/cars23/peugeot-405-glx.fbx",
-	"405slx-new": "res://assets/models/cars23/peugeot-405-slx.fbx",
-	"tondar90": "res://assets/models/cars23/saipa-tiba-2.fbx",
-	"206xs": "res://assets/models/cars23/peugeot-206-xs.fbx",
-	"pars-tu5": "res://assets/models/cars23/ikco-peugeot-pars-tu5.fbx",
-	"xantia": "res://assets/models/cars23/citroen-xantia.fbx",
-	"207": "res://assets/models/cars23/peugeot-207.fbx",
-	"shahin": "res://assets/models/cars23/saipa-shahin.fbx",
-	"tara": "res://assets/models/cars23/ikco-tara.fbx",
-	"dena-plus-new": "res://assets/models/cars23/ikco-dena-plus.fbx",
-	"tiggo8": "res://assets/models/cars23/chery-tiggo-8-pro.fbx",
+	"paykan": "res://assets/models/cars23/ikco-paykan-1600i.glb",
+	"kia-pride": "res://assets/models/cars23/kia-pride.glb",
+	"pride-saba": "res://assets/models/cars23/saipa-pride-saba.glb",
+	"pride132-new": "res://assets/models/cars23/saipa-pride-132.glb",
+	"pride111": "res://assets/models/cars23/saipa-pride-111.glb",
+	"pride151": "res://assets/models/cars23/saipa-pride-151.glb",
+	"tiba": "res://assets/models/cars23/saipa-tiba.glb",
+	"arisun": "res://assets/models/cars23/ikco-arisun.glb",
+	"quik-r": "res://assets/models/cars23/saipa-quik-r.glb",
+	"runna": "res://assets/models/cars23/ikco-runna.glb",
+	"samand-lx": "res://assets/models/cars23/ikco-samand-lx.glb",
+	"405glx": "res://assets/models/cars23/peugeot-405-glx.glb",
+	"405slx-new": "res://assets/models/cars23/peugeot-405-slx.glb",
+	"tondar90": "res://assets/models/cars23/saipa-tiba-2.glb",
+	"206xs": "res://assets/models/cars23/peugeot-206.glb",
+	"pars-tu5": "res://assets/models/cars23/ikco-peugeot-pars-tu5.glb",
+	"xantia": "res://assets/models/cars23/citroen-xantia.glb",
+	"207": "res://assets/models/cars23/peugeot-207.glb",
+	"shahin": "res://assets/models/cars23/saipa-shahin.glb",
+	"tara": "res://assets/models/cars23/ikco-tara.glb",
+	"dena-plus-new": "res://assets/models/cars23/ikco-dena-plus.glb",
+	"tiggo8": "res://assets/models/cars23/chery-tiggo-8-pro.glb",
 }
-
-## Angles for the automatic mesh LODs (same as the engine mesh importer).
-## The full detail mesh is always kept and used up close; only distant cars
-## switch to a lighter level.
-const LOD_MERGE_ANGLE := 60.0
-const LOD_SPLIT_ANGLE := 25.0
 
 static var _cache: Dictionary = {}
 
@@ -79,23 +73,8 @@ static func get_cache(model_id: String) -> Dictionary:
 	var clear_part := _merge_buckets(clear_buckets, clear_materials)
 	result["clear_mesh"] = clear_part[0]
 	result["clear_keys"] = clear_part[1]
-	if GLB23_PATHS.has(model_id):
-		result["lamps"] = _lamps(instance, model_id)
 	instance.free()
 	_cache[model_id] = result
-	return result
-
-
-## Function name -> [mesh, material], from the model's own lamp geometry.
-static func _lamps(instance: Node3D, model_id: String) -> Dictionary:
-	var data := CarLights.lamp_data(instance, model_id)
-	var result := {}
-	for key in ["head", "tail", "ind_left", "ind_right"]:
-		var mesh: ArrayMesh = data["meshes"].get(key)
-		if mesh != null:
-			result[key] = [mesh, CarLights.glow_material(key, data["positions"])]
-	if result.has("tail"):
-		result["brake"] = [result["tail"][0], CarLights.glow_material("brake", data["positions"])]
 	return result
 
 
@@ -129,28 +108,20 @@ static func _collect_surfaces(node: Node, xform: Transform3D, out: Array) -> voi
 		_collect_surfaces(child, next, out)
 
 
-## Merges the surfaces of each material into one surface and adds automatic
-## LODs to the merged mesh.
+## Merges the surfaces of each material into one ArrayMesh surface.
 ## Returns [mesh_or_null, PackedStringArray of surface material keys].
 static func _merge_buckets(buckets: Dictionary, materials: Dictionary) -> Array:
 	var keys := PackedStringArray()
-	var importer := ImporterMesh.new()
+	var merged: ArrayMesh = null
 	for key in buckets:
 		var tool := SurfaceTool.new()
 		tool.begin(Mesh.PRIMITIVE_TRIANGLES)
 		for item in buckets[key]:
 			tool.append_from(item[0] as Mesh, int(item[1]), item[2] as Transform3D)
-		tool.index()
-		var flat := tool.commit()
-		if flat == null or flat.get_surface_count() == 0:
-			continue
-		# The arrays are copied as they are, so every triangle and every
-		# vertex of the original model stays in the merged mesh.
-		importer.add_surface(Mesh.PRIMITIVE_TRIANGLES,
-				flat.surface_get_arrays(0), [], {}, materials[key] as Material,
-				String(key), flat.surface_get_format(0))
+		if merged == null:
+			merged = ArrayMesh.new()
+		merged = tool.commit(merged)
+		var surface_index := merged.get_surface_count() - 1
+		merged.surface_set_material(surface_index, materials[key] as Material)
 		keys.append(String(key))
-	if keys.is_empty():
-		return [null, keys]
-	importer.generate_lods(LOD_MERGE_ANGLE, LOD_SPLIT_ANGLE, [])
-	return [importer.get_mesh(), keys]
+	return [merged, keys]
