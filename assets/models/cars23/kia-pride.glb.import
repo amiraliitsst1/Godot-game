@@ -3,7 +3,7 @@
 importer="scene"
 importer_version=1
 type="PackedScene"
-uid="uid://c7me7d3pqaaqu"
+uid="uid://c7llgyjmmu21j"
 path="res://.godot/imported/kia-pride.glb-87b80b3f1f1cf90c18ae2eb8716b181b.scn"
 
 [deps]
@@ -41,5 +41,5 @@ materials/extract_format=0
 materials/extract_path=""
 _subresources={}
 gltf/naming_version=2
-gltf/embedded_image_handling=2
+gltf/embedded_image_handling=1
 gltf/texture_map_mode=1
