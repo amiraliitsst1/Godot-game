@@ -14,6 +14,7 @@ func _check(ok: bool, label: String) -> void:
 
 func _ready() -> void:
 	_test_catalog()
+	await _test_muffler_model()
 	await _test_engine_audio()
 	await _test_panel()
 	print("EXHAUST TEST DONE failures=", _failures)
@@ -35,6 +36,47 @@ func _test_catalog() -> void:
 		_check(sport_ok and factory_ok and key_ok
 				and CarCatalog.exhaust_index(id) == original,
 				"exhaust persists + setup_key: " + id)
+
+
+## The one sport muffler model: installs under the rear bumper of every
+## car, removes cleanly back to factory, and build_model follows the save.
+func _test_muffler_model() -> void:
+	for car in CarCatalog.CARS:
+		var id := String(car["id"])
+		var original := CarCatalog.exhaust_index(id)
+		CarCatalog.set_exhaust(id, 0)
+		var model := CarCatalog.build_model(id)
+		add_child(model)
+		await get_tree().process_frame
+		var factory_clean := not SportExhaust.is_installed(model)
+		var installed := SportExhaust.install(model, id) \
+				and SportExhaust.is_installed(model)
+		var muffler := model.get_node_or_null(SportExhaust.NODE_NAME) as Node3D
+		var half := CarCatalog.half_size(id)
+		var placed := muffler != null \
+				and muffler.position.x > 0.0 \
+				and muffler.position.y > 0.12 and muffler.position.y < 0.45 \
+				and muffler.position.z > half.y \
+				and muffler.position.z < half.y + 0.15
+		var meshes := 0
+		if muffler != null:
+			meshes = muffler.find_children("*", "MeshInstance3D", true, false).size()
+		SportExhaust.install(model, id)
+		var single := model.find_children(SportExhaust.NODE_NAME, "Node3D",
+				false, false).size() == 1
+		SportExhaust.remove(model)
+		var removed := not SportExhaust.is_installed(model)
+		remove_child(model)
+		model.queue_free()
+		await get_tree().process_frame
+		CarCatalog.set_exhaust(id, 1)
+		var sport_model := CarCatalog.build_model(id)
+		var saved_sport := SportExhaust.is_installed(sport_model)
+		sport_model.free()
+		CarCatalog.set_exhaust(id, original)
+		_check(factory_clean and installed and placed and meshes >= 5
+				and single and removed and saved_sport,
+				"muffler install/remove/place/save: " + id)
 
 
 func _test_engine_audio() -> void:
@@ -121,7 +163,10 @@ func _test_panel() -> void:
 	var panel := CustomizePanel.new()
 	add_child(panel)
 	await get_tree().process_frame
-	panel.open(id, null)
+	CarCatalog.set_exhaust(id, 0)
+	var model := CarCatalog.build_model(id)
+	add_child(model)
+	panel.open(id, model)
 	panel._show_tab("exhaust")
 	await get_tree().process_frame
 	var factory := panel.find_child("ExhaustButton0", true, false) as Button
@@ -131,15 +176,40 @@ func _test_panel() -> void:
 			"exhaust tab has both big buttons")
 	sport.pressed.emit()
 	await get_tree().process_frame
-	_check(CarCatalog.exhaust_index(id) == 1, "tap saves sport exhaust at once")
+	await get_tree().process_frame
+	_check(CarCatalog.exhaust_index(id) == 0
+			and SportExhaust.is_installed(model),
+			"tap previews the muffler on the car, not saved yet")
 	_check(panel._preview.playing, "preview rev is playing")
+	var install := panel.find_child("ExhaustInstallButton", true, false) as Button
+	_check(install != null, "install button appears for the preview")
+	install.pressed.emit()
+	await get_tree().process_frame
+	_check(CarCatalog.exhaust_index(id) == 1, "install saves sport exhaust")
 	await get_tree().create_timer(1.6).timeout
 	_check(not panel._preview.playing, "preview rev stopped itself (no leak)")
 	factory = panel.find_child("ExhaustButton0", true, false) as Button
 	factory.pressed.emit()
 	await get_tree().process_frame
-	_check(CarCatalog.exhaust_index(id) == 0, "tap back to factory saves")
+	await get_tree().process_frame
+	_check(CarCatalog.exhaust_index(id) == 1
+			and not SportExhaust.is_installed(model),
+			"factory preview removes the muffler, not saved yet")
+	var cancel := panel.find_child("ExhaustCancelButton", true, false) as Button
+	cancel.pressed.emit()
+	await get_tree().process_frame
+	_check(SportExhaust.is_installed(model), "cancel brings the saved muffler back")
+	factory = panel.find_child("ExhaustButton0", true, false) as Button
+	factory.pressed.emit()
+	await get_tree().process_frame
+	await get_tree().process_frame
+	install = panel.find_child("ExhaustInstallButton", true, false) as Button
+	install.pressed.emit()
+	await get_tree().process_frame
+	_check(CarCatalog.exhaust_index(id) == 0, "install back to factory saves")
 	CarCatalog.set_exhaust(id, original)
 	panel.queue_free()
+	remove_child(model)
+	model.queue_free()
 	await get_tree().process_frame
 	await get_tree().process_frame

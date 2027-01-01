@@ -193,8 +193,9 @@ const RIM_FINISHES: Array = [
 	["قرمز", Color(0.70, 0.03, 0.02), 0.4, 0.24],
 ]
 const RIM_PARTS: Dictionary = {}
-## Exhaust choices for every car: 0 is the factory sound, 1 the sport
-## «منبع اسپرت» built from the Pars recording (see EngineAudio).
+## Exhaust choices for every car: 0 is the factory exhaust and sound, 1
+## the sport muffler model from the Pars video with its recorded sound
+## (see SportExhaust and EngineAudio). Saved per car.
 const EXHAUSTS: Array[String] = ["فابریک", "منبع اسپرت"]
 const UPGRADES: Array[String] = ["engine", "accel", "handling", "brakes", "stability"]
 const MAX_LEVEL := 3
@@ -474,6 +475,9 @@ static func build_model(id: String) -> Node3D:
 	wrapper.add_child(model)
 	paint(wrapper, String(car["id"]))
 	paint_rims(wrapper, String(car["id"]))
+	# The saved exhaust: the sport muffler model, or factory (nothing added).
+	SportExhaust.apply(wrapper, String(car["id"]),
+			exhaust_index(String(car["id"])))
 	return wrapper
 
 

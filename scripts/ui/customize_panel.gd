@@ -11,7 +11,7 @@ signal notice(text: String, ok: bool)
 const TABS: Array = [
 	["engine", "موتور"], ["accel", "شتاب"], ["handling", "کنترل"],
 	["brakes", "ترمز"], ["stability", "پایداری"],
-	["color", "رنگ بدنه"], ["rims", "رینگ"], ["exhaust", "منبع"],
+	["color", "رنگ بدنه"], ["rims", "رینگ"], ["exhaust", "منبع اگزوز"],
 ]
 const PANEL_WIDTH := 364.0
 
@@ -30,6 +30,8 @@ var _paint_saved := CarCatalog.ORIGINAL_PAINT
 var _paint_saved_finish := 0
 var _rgb_sliders: Array[HSlider] = []
 var _rgb_values: Array[Label] = []
+## Exhaust being previewed on the model before installing; -1 = saved one.
+var _exhaust_preview := -1
 ## Short rev played when an exhaust is tapped.
 var _preview: AudioStreamPlayer
 var _preview_tween: Tween
@@ -102,6 +104,7 @@ func open(id: String, model: Node3D) -> void:
 	_id = id
 	_model = model
 	_pending = -1
+	_exhaust_preview = -1
 	_paint_saved = CarCatalog.paint_color(_id)
 	_paint_saved_finish = CarCatalog.paint_finish(_id)
 	_paint_preview = _paint_saved
@@ -114,6 +117,8 @@ func _switch_tab(tab_id: String) -> void:
 	_cancel_preview()
 	if _tab == "color" and tab_id != "color":
 		_revert_paint_preview()
+	if _tab == "exhaust" and tab_id != "exhaust":
+		_revert_exhaust_preview()
 	_show_tab(tab_id)
 
 
@@ -479,25 +484,71 @@ func _repaint() -> void:
 
 # --- Exhaust ---------------------------------------------------------------
 
-## «فابریک» or «منبع اسپرت» for this car; the chosen one is lit orange.
-## A tap saves at once and plays a short rev of that exhaust.
+## «فابریک» or the one sport muffler from the Pars video. Tapping one
+## previews it on the car in the garage (and revs it); «نصب» saves it for
+## this car, «لغو» puts the saved exhaust back. The car is turned rear-first
+## so the muffler under the bumper is visible while choosing.
 func _build_exhaust() -> void:
-	var chosen := CarCatalog.exhaust_index(_id)
+	var saved := CarCatalog.exhaust_index(_id)
+	var shown := _exhaust_preview if _exhaust_preview >= 0 else saved
+	if _model != null:
+		_model.rotation.y = 0.0
 	for i in CarCatalog.EXHAUSTS.size():
-		var label := ("✓ " if i == chosen else "") + CarCatalog.EXHAUSTS[i]
+		var label := ("✓ " if i == saved else "") + CarCatalog.EXHAUSTS[i]
+		if i == shown and i != saved:
+			label += " (پیش‌نمایش)"
 		var button := UiTheme.button("ExhaustButton%d" % i, label,
-				"orange" if i == chosen else "dark", Vector2(PANEL_WIDTH, 92))
+				"orange" if i == shown else "dark", Vector2(PANEL_WIDTH, 92))
 		button.add_theme_font_size_override("font_size", 30)
 		button.pressed.connect(_pick_exhaust.bind(i))
 		_content.add_child(button)
-	_content.add_child(UiTheme.label("برای شنیدن صدا، روی هر کدام بزن", 18, UiTheme.MUTED, false))
+	if shown != saved:
+		var install := UiTheme.button("ExhaustInstallButton",
+				"نصب منبع اسپرت" if shown == 1 else "بازگشت به فابریک",
+				"orange", Vector2(PANEL_WIDTH, 80), "check")
+		install.add_theme_font_size_override("font_size", 26)
+		install.pressed.connect(_confirm_exhaust)
+		_content.add_child(install)
+		var cancel := UiTheme.button("ExhaustCancelButton", "لغو",
+				"dark", Vector2(PANEL_WIDTH, 64))
+		cancel.pressed.connect(_cancel_exhaust)
+		_content.add_child(cancel)
+	_content.add_child(UiTheme.label(
+			"روی هر کدام بزن تا روی ماشین ببینی و صدایش را بشنوی",
+			18, UiTheme.MUTED, false))
 
 
 func _pick_exhaust(index: int) -> void:
-	CarCatalog.set_exhaust(_id, index)
+	_exhaust_preview = index
+	if _model != null:
+		SportExhaust.apply(_model, _id, index)
 	_play_preview(index)
 	# Deferred: this rebuilds the button that is being pressed.
 	_refresh_tab.call_deferred(_tab)
+
+
+func _confirm_exhaust() -> void:
+	if _exhaust_preview < 0:
+		return
+	CarCatalog.set_exhaust(_id, _exhaust_preview)
+	notice.emit("منبع اسپرت نصب شد!" if _exhaust_preview == 1
+			else "اگزوز فابریک برگشت", true)
+	_exhaust_preview = -1
+	_refresh_tab.call_deferred(_tab)
+
+
+func _cancel_exhaust() -> void:
+	_revert_exhaust_preview()
+	_refresh_tab.call_deferred(_tab)
+
+
+## An uninstalled exhaust preview goes away; the saved one returns.
+func _revert_exhaust_preview() -> void:
+	if _model != null:
+		_model.rotation.y = PI
+		if _exhaust_preview >= 0:
+			SportExhaust.apply(_model, _id, CarCatalog.exhaust_index(_id))
+	_exhaust_preview = -1
 
 
 ## A ~1.2 s rev: the mid layer of the chosen exhaust, pitch sweeping up
