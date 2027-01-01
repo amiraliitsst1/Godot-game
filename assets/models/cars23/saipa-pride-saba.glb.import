@@ -3,7 +3,7 @@
 importer="scene"
 importer_version=1
 type="PackedScene"
-uid="uid://c482jes6rfavi"
+uid="uid://42hme1gr2qvl"
 path="res://.godot/imported/saipa-pride-saba.glb-9d594a1d63cd77e5610ddb5570139c86.scn"
 
 [deps]
@@ -41,5 +41,5 @@ materials/extract_format=0
 materials/extract_path=""
 _subresources={}
 gltf/naming_version=2
-gltf/embedded_image_handling=2
+gltf/embedded_image_handling=1
 gltf/texture_map_mode=1
