@@ -24,6 +24,7 @@ var _noise := FastNoiseLite.new()
 var _chunks: Array[Node3D] = []
 var _grass: Array[MultiMeshInstance3D] = []
 var _bushes: Array[MultiMeshInstance3D] = []
+var _pines: Array[MultiMeshInstance3D] = []
 var _ridge: MeshInstance3D
 var _ridge_material: StandardMaterial3D
 var _quality := -1
@@ -56,22 +57,24 @@ func set_quality(quality: int) -> void:
 	if quality == _quality:
 		return
 	_quality = quality
-	for node in _grass + _bushes:
+	for node in _grass + _bushes + _pines:
 		node.get_parent().remove_child(node)
 		node.queue_free()
 	_grass.clear()
 	_bushes.clear()
+	_pines.clear()
 	var tuft := _cards(3, 0.9, 0.55, _foliage_material(_blade_texture(), 0.07))
 	var bush := _cards(4, 1.9, 1.25, _foliage_material(_leaf_texture(), 0.03))
 	for i in CHUNKS:
 		if GRASS[quality] > 0:
 			_grass.append(_scatter(_chunks[i], i, "Grass", tuft, GRASS[quality], 9.4, 42.0,
-					Color(0.66, 0.66, 0.34), Color(0.82, 0.70, 0.42), 150.0 if quality == 1 else 200.0))
+					Color(0.30, 0.52, 0.20), Color(0.48, 0.62, 0.26), 150.0 if quality == 1 else 200.0))
 		var bushes := _scatter(_chunks[i], i + 100, "Bushes", bush, BUSHES[quality], 11.0, 75.0,
-				Color(0.34, 0.45, 0.22), Color(0.55, 0.52, 0.28), 330.0)
+				Color(0.16, 0.36, 0.15), Color(0.30, 0.48, 0.20), 330.0)
 		if quality == GraphicsSettings.HIGH:
 			bushes.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 		_bushes.append(bushes)
+		_pines.append(_pine_rows(_chunks[i], i, quality))
 
 
 ## Moves chunks that fell far behind to the front.
@@ -185,6 +188,79 @@ func _mountain_ridge() -> MeshInstance3D:
 	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	node.layers = 1 | REFLECTED_LAYER
 	return node
+
+
+
+## Dense pine rows along both sides of the highway, like the reference
+## gameplay: two staggered rows per side, one shared low-poly mesh and one
+## MultiMesh per chunk, so the whole forest costs a single draw per chunk.
+func _pine_rows(chunk: Node3D, seed_value: int, quality: int) -> MultiMeshInstance3D:
+	var random := RandomNumberGenerator.new()
+	random.seed = 31000 + seed_value
+	var spots: Array[Vector3] = []
+	var step := 17.0 if quality == 0 else 13.0
+	for side in [-1.0, 1.0]:
+		for row in 2:
+			var x: float = side * (14.5 + row * 6.0)
+			var z := -CHUNK * 0.5 + row * step * 0.5 + (step * 0.25 if side > 0.0 else 0.0)
+			while z < CHUNK * 0.5:
+				spots.append(Vector3(x + random.randf_range(-0.8, 0.8), 0.0,
+						z + random.randf_range(-1.6, 1.6)))
+				z += step
+	var multi := MultiMesh.new()
+	multi.transform_format = MultiMesh.TRANSFORM_3D
+	multi.use_colors = true
+	multi.mesh = _pine_mesh()
+	multi.instance_count = spots.size()
+	for i in spots.size():
+		var at := spots[i]
+		var size := random.randf_range(0.62, 0.98)
+		var basis := Basis(Vector3.UP, random.randf() * TAU).scaled(
+				Vector3(size, size * random.randf_range(0.9, 1.25), size))
+		multi.set_instance_transform(i, Transform3D(basis,
+				Vector3(at.x, height(at.x, chunk.position.z + at.z) - 0.05, at.z)))
+		multi.set_instance_color(i, Color(0.75, 0.85, 0.75).lerp(Color(1.1, 1.15, 0.95), random.randf()))
+	var node := MultiMeshInstance3D.new()
+	node.name = "PineRows"
+	node.multimesh = multi
+	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if quality == GraphicsSettings.HIGH else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	node.visibility_range_end = 420.0
+	chunk.add_child(node)
+	return node
+
+
+## One pine: short trunk and three stacked cones, vertex-coloured.
+func _pine_mesh() -> ArrayMesh:
+	var tool := SurfaceTool.new()
+	tool.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var trunk := Color(0.32, 0.22, 0.14)
+	var leaf := Color(0.10, 0.30, 0.14)
+	_cone(tool, 0.16, 0.13, 0.0, 1.3, trunk, 6)
+	_cone(tool, 1.55, 0.95, 1.0, 3.0, leaf, 8)
+	_cone(tool, 1.15, 0.62, 2.6, 4.6, leaf.lightened(0.08), 8)
+	_cone(tool, 0.72, 0.02, 4.1, 6.2, leaf.lightened(0.16), 8)
+	tool.generate_normals()
+	var mesh := tool.commit()
+	var material := StandardMaterial3D.new()
+	material.vertex_color_use_as_albedo = true
+	material.vertex_color_is_srgb = true
+	material.roughness = 0.95
+	mesh.surface_set_material(0, material)
+	return mesh
+
+
+func _cone(tool: SurfaceTool, radius_bottom: float, radius_top: float,
+		y_bottom: float, y_top: float, color: Color, sides: int) -> void:
+	for i in sides:
+		var a0 := TAU * i / sides
+		var a1 := TAU * (i + 1) / sides
+		var b0 := Vector3(cos(a0) * radius_bottom, y_bottom, sin(a0) * radius_bottom)
+		var b1 := Vector3(cos(a1) * radius_bottom, y_bottom, sin(a1) * radius_bottom)
+		var t0 := Vector3(cos(a0) * radius_top, y_top, sin(a0) * radius_top)
+		var t1 := Vector3(cos(a1) * radius_top, y_top, sin(a1) * radius_top)
+		for vertex in [b0, b1, t1, b0, t1, t0]:
+			tool.set_color(color)
+			tool.add_vertex(vertex)
 
 
 func _scatter(chunk: Node3D, seed_value: int, node_name: String, mesh: Mesh, count: int,

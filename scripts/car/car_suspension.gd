@@ -14,8 +14,8 @@ const WHEEL_DAMPING := 0.4
 ## Height of the point the body rotates around, in metres.
 const PIVOT := Vector3(0.0, 0.5, 0.0)
 ## Body angle in radians per m/s^2: dive and squat, and roll in corners.
-const PITCH_PER_ACCEL := 0.0042
-const ROLL_PER_ACCEL := 0.0042
+const PITCH_PER_ACCEL := 0.0058
+const ROLL_PER_ACCEL := 0.0062
 
 var _body: Node3D
 var _wheels: Array[Node3D] = []
@@ -70,8 +70,8 @@ func hit(front: bool, left: bool, strength: float) -> void:
 func set_load(long_accel: float, lat_accel: float, rpm: float) -> void:
 	# Braking dips the nose, accelerating squats the tail, and the body leans
 	# to the outside of a corner.
-	_rest.y = clampf(-long_accel * PITCH_PER_ACCEL, -0.025, 0.046)
-	_rest.z = clampf(-lat_accel * ROLL_PER_ACCEL, -0.045, 0.045)
+	_rest.y = clampf(-long_accel * PITCH_PER_ACCEL, -0.035, 0.055)
+	_rest.z = clampf(-lat_accel * ROLL_PER_ACCEL, -0.06, 0.06)
 	_rpm = rpm
 
 

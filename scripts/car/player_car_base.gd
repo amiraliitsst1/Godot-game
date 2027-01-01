@@ -12,9 +12,9 @@ extends Node3D
 ## Wheel power divided by mass (W/kg). Sets acceleration at higher speeds.
 @export var power_to_mass: float = 170.0
 ## Strongest acceleration the front tyres can deliver from low speed (m/s^2).
-@export var traction_acceleration: float = 8.0
+@export var traction_acceleration: float = 6.6
 ## Full brake deceleration on a dry road (m/s^2).
-@export var brake_deceleration: float = 15.0
+@export var brake_deceleration: float = 10.5
 ## Reverse acceleration in metres per second squared.
 @export var reverse_acceleration: float = 3.0
 ## Rolling resistance (m/s^2).
@@ -26,8 +26,8 @@ extends Node3D
 @export var engine_braking: float = 0.45
 @export var engine_braking_per_speed: float = 0.008
 ## How fast the pedals go down and come back up (full travel per second).
-@export var pedal_press_rate: float = 6.0
-@export var pedal_release_rate: float = 10.0
+@export var pedal_press_rate: float = 4.5
+@export var pedal_release_rate: float = 7.0
 ## Half width of the asphalt in metres (16 m road -> 8.0).
 @export var road_half_width: float = 8.0
 ## How firmly sideways speed is taken away near the road edge (m/s^2).
@@ -43,40 +43,40 @@ extends Node3D
 @export var low_speed_steer: float = 0.55
 ## Cornering asked for by full steering, at low and at high speed (m/s^2).
 ## About 1.2 to 1.3 g, a sporty road car.
-@export var cornering_low_speed: float = 17.0
-@export var cornering_high_speed: float = 16.0
+@export var cornering_low_speed: float = 11.5
+@export var cornering_high_speed: float = 9.5
 ## How fast the steering input builds and returns (full lock per second).
 ## Full lock takes about 0.13 s, full return about 0.09 s, so a quick
 ## counter-steer in traffic answers at once without feeling twitchy.
-@export var steer_rate: float = 10.0
-@export var steer_return_rate: float = 14.0
+@export var steer_rate: float = 6.5
+@export var steer_return_rate: float = 8.0
 ## How fast the steering crosses to the opposite lock when the driver
 ## changes their mind mid lane-change. Much faster than building steering
 ## from centre, so counter-steering arrests the move into the next lane
 ## and brings the car back instead of letting momentum carry it over.
-@export var counter_steer_rate: float = 22.0
+@export var counter_steer_rate: float = 14.0
 ## Speed scrubbed off by hard cornering: deceleration grows with the square
 ## of the sideways acceleration, so clean lines keep their speed and
 ## constant full-lock weaving slowly bleeds it away.
 @export var cornering_scrub: float = 0.0035
 ## Time the body needs to start turning, at low and high speed (seconds).
-@export var yaw_response_low: float = 0.05
-@export var yaw_response_high: float = 0.055
+@export var yaw_response_low: float = 0.10
+@export var yaw_response_high: float = 0.15
 ## Total tyre grip on a dry road (m/s^2). Braking and cornering share it.
-@export var tyre_grip: float = 40.0
+@export var tyre_grip: float = 24.0
 ## How stiffly the tyres remove sideways slip (per second). Kept soft so
 ## the car glides between lanes with momentum, like the reference video;
 ## counter-steering temporarily stiffens it (see player_car.gd).
-@export var lateral_grip: float = 30.0
+@export var lateral_grip: float = 19.0
 ## Largest slide angle in degrees, so a slide is always catchable.
-@export var max_slip_angle: float = 7.0
+@export var max_slip_angle: float = 5.0
 ## Sideways speed (m/s) reached while a steering button is held. It limits the
 ## heading angle, so lane changes feel the same at any speed and never spin.
-@export var max_side_speed: float = 15.0
+@export var max_side_speed: float = 9.5
 ## How quickly the car straightens along the road when steering is released.
 ## Gentle, so releasing the steering settles the car smoothly in its lane
 ## instead of snapping it straight.
-@export var straighten_rate: float = 14.0
+@export var straighten_rate: float = 9.0
 ## Largest slide angle while drifting (long hard turn), in degrees.
 @export var drift_slip_angle: float = 7.0
 ## Below this speed (m/s) hard turns do not start a drift.

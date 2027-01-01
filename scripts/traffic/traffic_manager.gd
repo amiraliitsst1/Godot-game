@@ -239,7 +239,7 @@ func _spawn_at(lane: int, z: float, min_cruise: float = 0.0, forced_model: Strin
 		# rule recycles them on the first tick.
 		start_speed = maxf(start_speed, min_cruise - 1.0)
 	# The model and paint are only applied once the spot is accepted.
-	var paint := _pick_color(z)
+	var paint := _pick_color(z, model_id)
 	car.setup(model_id, paint)
 	car.place(lane, lane_x, z, direction, start_speed)
 	car.lane_change_cooldown = _rng.randf_range(1.0, car.change_cooldown)
@@ -278,7 +278,18 @@ func _spawn_speed(car: TrafficCar, length: float, lane_x: float, z: float, direc
 ## Picks a realistic paint colour. White, silver, grey and black are common.
 ## The colour of the previous car and of cars within COLOR_NEAR_DISTANCE are
 ## not repeated, so cars near each other never share the same paint.
-func _pick_color(z: float) -> Color:
+## Taxi yellow and the blue of the Iranian Nissan pickup, as seen all over
+## the reference gameplay. Sedans sometimes work as taxis; the Arisun
+## pickup usually wears Nissan blue.
+const TAXI_YELLOW := Color(0.98, 0.72, 0.04)
+const TAXI_MODELS: Array[String] = ["samand-lx", "405glx", "pride-saba", "pars-tu5"]
+
+
+func _pick_color(z: float, model_id: String = "") -> Color:
+	if model_id == TrafficCar.AGGRESSIVE_MODEL and _rng.randf() < 0.65:
+		return TrafficMaterials.NISSAN_BLUE
+	if TAXI_MODELS.has(model_id) and _rng.randf() < 0.22:
+		return TAXI_YELLOW
 	for attempt in 24:
 		var candidate := TrafficMaterials.pick_paint(_rng)
 		if candidate.is_equal_approx(_last_paint):

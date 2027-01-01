@@ -209,10 +209,7 @@ func _simulate(delta: float) -> void:
 	if _visuals != null:
 		var rpm := _engine.get_rpm() if _engine != null else 900.0
 		_visuals.set_body_load(_long_accel, _lat_accel, rpm)
-		# While backing up, the brake pedal is the reverse "throttle" and the
-		# accelerator is what stops the car.
-		var braking := _throttle > 0.08 if _forward_speed < -0.15 else _brake > 0.08
-		_visuals.set_brake(braking)
+		_visuals.set_brake(_brake > 0.08)
 		# Reverse lamps while rolling backwards, or holding the brake at
 		# a standstill, which is how reverse is engaged in this game.
 		_visuals.set_reverse(_forward_speed < -0.15 or (_brake > 0.6
@@ -235,8 +232,7 @@ func get_speed_kmh() -> float:
 func set_controls_enabled(enabled: bool) -> void:
 	controls_enabled = enabled
 	if _visuals != null:
-		# The lamps stay as the driver left them, also after a crash.
-		_visuals.set_lights(lights_on)
+		_visuals.set_lights(lights_on and enabled)
 	if not enabled:
 		_steer = 0.0
 		_steer_input = 0.0
@@ -364,13 +360,16 @@ func _steer_limit(speed: float) -> float:
 
 
 func _update_steering(steer_input: float, delta: float) -> void:
-	var rate := steer_rate
+	# The wheel gets heavier and more precise with speed, like a real car:
+	# full lock builds in about 0.15 s in town and about 0.3 s on the highway.
+	var weight := lerpf(1.0, 0.55, clampf(absf(_forward_speed) / 45.0, 0.0, 1.0))
+	var rate := steer_rate * weight
 	if steer_input * _steer_input < 0.0:
 		# Crossing to opposite lock: fast, so a change of mind is answered
 		# at once rather than after the steering has unwound slowly.
-		rate = counter_steer_rate
+		rate = counter_steer_rate * lerpf(1.0, 0.75, clampf(absf(_forward_speed) / 45.0, 0.0, 1.0))
 	elif absf(steer_input) < 0.01:
-		rate = steer_return_rate
+		rate = steer_return_rate * weight
 	_steer_input = move_toward(_steer_input, steer_input, rate * delta)
 	# Mostly an S-curve, blended with a little straight-line input: the front
 	# wheels bite as soon as a steering button is touched, then still ease

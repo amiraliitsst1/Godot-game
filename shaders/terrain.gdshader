@@ -5,7 +5,7 @@ render_mode cull_back;
 
 uniform sampler2D sand : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D variation : filter_linear_mipmap, repeat_enable;
-uniform vec3 grass_tint : source_color = vec3(0.47, 0.50, 0.27);
+uniform vec3 grass_tint : source_color = vec3(0.26, 0.46, 0.20);
 uniform vec3 rock_color : source_color = vec3(0.45, 0.36, 0.29);
 
 varying vec3 world;
@@ -25,8 +25,8 @@ void fragment() {
 	float away = abs(world.x);
 	vec3 color = base * (0.86 + 0.28 * detail);
 
-	float grass = smoothstep(0.44, 0.62, patches) * smoothstep(9.0, 14.0, away);
-	color = mix(color, grass_tint * (0.65 + 0.7 * detail), grass * 0.8);
+	float grass = clamp(smoothstep(0.30, 0.55, patches) + 0.55, 0.0, 1.0) * smoothstep(8.6, 12.0, away) * (1.0 - smoothstep(55.0, 130.0, away) * 0.55);
+	color = mix(color, grass_tint * (0.7 + 0.65 * detail), grass * 0.88);
 
 	float slope = 1.0 - normalize(world_normal).y;
 	float rock = clamp(smoothstep(0.04, 0.16, slope) + smoothstep(14.0, 30.0, world.y), 0.0, 1.0);

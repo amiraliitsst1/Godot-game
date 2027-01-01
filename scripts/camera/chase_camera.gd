@@ -19,15 +19,15 @@ extends Camera3D
 ## Path to the node to follow (the player car).
 @export var target_path: NodePath
 ## Distance behind the car in metres (at the default pitch).
-@export var distance: float = 4.75
+@export var distance: float = 5.7
 ## Height above the car origin in metres (at the default pitch).
-@export var height: float = 2.2
+@export var height: float = 2.05
 ## Height of the point the camera looks at, in metres above the car origin.
 @export var look_height: float = 0.95
 ## How far in front of the car the camera looks, in metres.
-@export var look_ahead: float = 3.2
+@export var look_ahead: float = 4.6
 ## Heading follow smoothing. Higher is tighter.
-@export var follow_smoothing: float = 8.0
+@export var follow_smoothing: float = 5.5
 ## Field of view at standstill in degrees.
 @export var base_fov: float = 65.0
 ## Extra field of view at top speed in degrees.
