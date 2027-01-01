@@ -3,7 +3,7 @@
 importer="scene"
 importer_version=1
 type="PackedScene"
-uid="uid://cbkmdh6ssd7uy"
+uid="uid://0s4hvefrubcy"
 path="res://.godot/imported/ikco-dena-plus.glb-0c270905e2b44246797ed1fd022d59f0.scn"
 
 [deps]
@@ -41,5 +41,5 @@ materials/extract_format=0
 materials/extract_path=""
 _subresources={}
 gltf/naming_version=2
-gltf/embedded_image_handling=2
+gltf/embedded_image_handling=1
 gltf/texture_map_mode=1
