@@ -56,8 +56,8 @@ func _test_muffler_model() -> void:
 		var placed := muffler != null \
 				and muffler.position.x > 0.0 \
 				and muffler.position.y > 0.12 and muffler.position.y < 0.45 \
-				and muffler.position.z > half.y \
-				and muffler.position.z < half.y + 0.15
+				and muffler.position.z > half.y - 1.1 \
+				and muffler.position.z < half.y
 		var meshes := 0
 		if muffler != null:
 			meshes = muffler.find_children("*", "MeshInstance3D", true, false).size()

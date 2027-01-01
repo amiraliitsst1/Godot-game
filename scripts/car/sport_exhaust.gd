@@ -1,16 +1,13 @@
 class_name SportExhaust
 extends RefCounted
-## The one sport muffler from Amirali's Pars night video: a dark steel can
-## under the rear bumper with one round tailpipe tip and a dark opening.
-## Model: assets/models/parts/sport_muffler.fbx (tools/build_sport_muffler.py),
-## embedded as base64 .txt so a fresh GitHub clone loads it too.
-## The muffler is a child of the build_model wrapper, which is rotated PI
-## (the FBX faces -Z, the game +Z), so in wrapper-local space the rear
-## bumper face is at z = +half_length and the car's right side is +X; the
-## muffler origin is its tip opening and the can extends -Z under the car.
-## Nothing of the car is removed: the
-## muffler is only added under the bumper, and removing it restores the
-## factory look exactly.
+## Amirali's galvanized muffler (manba-exhaust.fbx): a long cylindrical
+## can with a bent tailpipe, black strap and hanger hooks, laid horizontal
+## under the rear bumper with the tip just past it. Embedded as base64
+## .txt so a fresh GitHub clone loads it too. In wrapper-local space the
+## rear bumper face is at z = +half_length and the car's right side is
+## +X; the model stands +Y in its file (can length 4, tip at ~5.95), so
+## it is rotated flat and scaled down. Nothing of the car is removed:
+## removing the muffler restores the factory look exactly.
 
 const EmbeddedAssets = preload("res://scripts/car/embedded_assets.gd")
 const MODEL_PATH := "res://assets/models/parts/sport_muffler.fbx"
@@ -21,15 +18,21 @@ const MOUNT_Y := {
 	"tiggo8": 0.34, "arisun": 0.31, "pride151": 0.30, "paykan": 0.24,
 	"206xs": 0.25, "207": 0.26, "quik-r": 0.27, "pride111": 0.25,
 }
-const DEFAULT_Y := 0.26
+const DEFAULT_Y := 0.30
 
 
 ## Where the tip opening sits on this car: right side under the rear
 ## bumper, protruding just past it, sized to the car's width.
+const MODEL_SCALE := 0.14
+const TIP_HEIGHT := 5.95  # model units from can base to tip opening
+
+
 static func mount_position(id: String) -> Vector3:
 	var half := CarCatalog.half_size(id)
+	var s := MODEL_SCALE * mount_scale(id)
+	# Origin is the can base; the tip ends 0.05 past the rear bumper.
 	return Vector3(0.63 * half.x, float(MOUNT_Y.get(id, DEFAULT_Y)),
-			half.y + 0.03)
+			half.y + 0.05 - TIP_HEIGHT * s)
 
 
 static func mount_scale(id: String) -> float:
@@ -51,12 +54,12 @@ static func install(model: Node3D, id: String) -> bool:
 		push_warning("SportExhaust: could not load the muffler model")
 		return false
 	muffler.name = NODE_NAME
-	var s := mount_scale(id)
-	muffler.scale = Vector3.ONE * s
-	muffler.position = mount_position(id)
-	# The FBX body extends -Z from the tip, which in wrapper-local space
-	# is into the car; a whisper of downward angle like the video tip.
-	muffler.rotation.x = deg_to_rad(2.0)
+	var s := MODEL_SCALE * mount_scale(id)
+	# Lay the standing model flat: +Y (can axis) becomes +Z (rearward),
+	# tailpipe pointing back out under the bumper.
+	muffler.transform = Transform3D(
+			(Basis(Vector3.RIGHT, deg_to_rad(92.0)) * Basis(Vector3.UP, PI))
+			.scaled(Vector3.ONE * s), mount_position(id))
 	model.add_child(muffler)
 	return true
 
