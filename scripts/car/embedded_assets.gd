@@ -7,20 +7,26 @@ extends RefCounted
 ## decoded from it and parsed at runtime with FBXDocument instead, and the
 ## game runs complete either way. The model source in the project is FBX.
 
-## Parsed model trees, one per path. Each load_model returns a duplicate of
-## the template, so the FBX is parsed and its textures are decoded only once;
-## every copy shares the same meshes, textures and materials.
-static var _scene_templates: Dictionary = {}
+static var _fbx_bytes: Dictionary = {}
 static var _textures: Dictionary = {}
-## Largest side of an embedded texture after optimization (pixels).
-const MAX_TEXTURE_SIZE := 1024
-const TEXTURE_SLOTS: Array[String] = ["albedo_texture", "normal_texture",
-		"roughness_texture", "metallic_texture", "ao_texture",
-		"emission_texture", "clearcoat_texture", "clearcoat_roughness_texture"]
 
 
-## A fresh instance of the model at path (FBX), or null if unavailable.
+## A fresh instance of the model at path (FBX or GLB), or null if
+## unavailable. GLB models (Amirali's tire.glb) are parsed from their
+## bytes with GLTFDocument, so their own materials and every embedded
+## texture are preserved exactly as authored.
 static func load_model(path: String) -> Node3D:
+	if path.ends_with(".glb"):
+		if FileAccess.file_exists(path) and ResourceLoader.exists(path):
+			var packed_glb := load(path) as PackedScene
+			if packed_glb != null:
+				var glb_instance := packed_glb.instantiate() as Node3D
+				if glb_instance != null:
+					return glb_instance
+		var glb_bytes := FileAccess.get_file_as_bytes(path) \
+				if FileAccess.file_exists(path) \
+				else _embedded_bytes(path)
+		return _glb_scene(glb_bytes)
 	if FileAccess.file_exists(path) and ResourceLoader.exists(path):
 		var packed := load(path) as PackedScene
 		if packed != null:
@@ -28,29 +34,22 @@ static func load_model(path: String) -> Node3D:
 			if instance != null:
 				_fix_fbx_materials(instance)
 				return instance
-		return _template_scene(path, FileAccess.get_file_as_bytes(path))
-	return _template_scene(path, _embedded_bytes(path))
-
-
-## First call parses the FBX and keeps the result as a template; later calls
-## duplicate that template (fast, and the resources stay shared).
-static func _template_scene(path: String, bytes: PackedByteArray) -> Node3D:
-	if _scene_templates.has(path):
-		return (_scene_templates[path] as Node3D).duplicate() as Node3D
-	var scene := _fbx_scene(bytes)
-	if scene == null:
-		return null
-	_scene_templates[path] = scene
-	return scene.duplicate() as Node3D
+		# Not imported (e.g. no .godot cache yet): parse the FBX bytes.
+		return _fbx_scene(path, FileAccess.get_file_as_bytes(path))
+	return _fbx_scene(path, _embedded_bytes(path))
 
 
 ## Parses FBX bytes with FBXDocument (Godot's runtime FBX reader, the same
-## ufbx importer the editor uses) and returns a new scene. The decoded bytes
-## are not kept: the template above replaces them, which saves the raw FBX
-## size (several MB per car) of memory.
-static func _fbx_scene(bytes: PackedByteArray) -> Node3D:
+## ufbx importer the editor uses) and returns a fresh scene instance.
+static func _fbx_scene(path: String, bytes: PackedByteArray) -> Node3D:
 	if bytes.is_empty():
 		return null
+	# Cache the decoded bytes only: generating a second scene from one
+	# FBXState returns freed nodes, so each instance parses fresh.
+	if _fbx_bytes.has(path):
+		bytes = _fbx_bytes[path]
+	else:
+		_fbx_bytes[path] = bytes
 	var doc := FBXDocument.new()
 	var state := FBXState.new()
 	if doc.append_from_buffer(bytes, "", state) != OK:
@@ -59,7 +58,21 @@ static func _fbx_scene(bytes: PackedByteArray) -> Node3D:
 	if scene != null:
 		_convert_importer_meshes(scene)
 		_fix_fbx_materials(scene)
-		_optimize_textures(scene)
+	return scene
+
+
+## Parses GLB bytes with GLTFDocument and returns a fresh scene instance,
+## keeping the model's own materials and embedded textures untouched.
+static func _glb_scene(bytes: PackedByteArray) -> Node3D:
+	if bytes.is_empty():
+		return null
+	var doc := GLTFDocument.new()
+	var state := GLTFState.new()
+	if doc.append_from_buffer(bytes, "", state) != OK:
+		return null
+	var scene := doc.generate_scene(state) as Node3D
+	if scene != null:
+		_convert_importer_meshes(scene)
 	return scene
 
 
@@ -127,87 +140,8 @@ static func _convert_importer_meshes(node: Node) -> void:
 			instance.name = kept_name
 
 
-## Embedded FBX textures arrive as raw 8-bit images, without mipmaps and
-## without VRAM compression. Each one gets mipmaps (no more shimmer on far
-## parts), is resized only when it is larger than MAX_TEXTURE_SIZE, and is
-## stored in the VRAM format of the device. The picture stays the same; the
-## texture memory drops by about four times.
-static func _optimize_textures(model: Node) -> void:
-	var done := {}
-	var replaced := {}
-	for node in model.find_children("*", "MeshInstance3D", true, false):
-		var mesh_instance := node as MeshInstance3D
-		if mesh_instance.mesh == null:
-			continue
-		for surface in mesh_instance.mesh.get_surface_count():
-			var material := mesh_instance.get_active_material(surface) as BaseMaterial3D
-			if material == null or done.has(material):
-				continue
-			done[material] = true
-			var textured := false
-			for slot in TEXTURE_SLOTS:
-				var source := material.get(slot) as Texture2D
-				if source == null:
-					continue
-				textured = true
-				if source is CompressedTexture2D:
-					continue
-				var old_id := source.get_instance_id()
-				var target: Texture2D
-				if replaced.has(old_id):
-					target = replaced[old_id] as Texture2D
-				else:
-					target = _optimized_texture(source)
-					replaced[old_id] = target
-				if target != source:
-					material.set(slot, target)
-			if textured:
-				material.texture_filter = \
-						BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
-
-
-## Mipmapped and, for large textures, VRAM-compressed copy of a texture.
-## The image is only resized when a side is larger than MAX_TEXTURE_SIZE.
-static func _optimized_texture(source: Texture2D) -> Texture2D:
-	var image := source.get_image()
-	if image == null or image.is_empty():
-		return source
-	image = _prepare_image(image, true)
-	return ImageTexture.create_from_image(image)
-
-
-## Makes image ready for the GPU: mipmaps, RGBA8, ETC2/S3TC when it is big
-## enough and its sides are a multiple of four. Returns the same image.
-static func _prepare_image(image: Image, compress: bool) -> Image:
-	if image.is_compressed():
-		image.decompress()
-	var width := image.get_width()
-	var height := image.get_height()
-	var longest := maxi(width, height)
-	if longest > MAX_TEXTURE_SIZE:
-		var scale := float(MAX_TEXTURE_SIZE) / float(longest)
-		width = maxi((int(round(width * scale)) / 4) * 4, 4)
-		height = maxi((int(round(height * scale)) / 4) * 4, 4)
-		image.resize(width, height, Image.INTERPOLATE_LANCZOS)
-	if image.get_format() != Image.FORMAT_RGBA8:
-		image.convert(Image.FORMAT_RGBA8)
-	if not image.has_mipmaps():
-		image.generate_mipmaps()
-	width = image.get_width()
-	height = image.get_height()
-	if compress and minf(width, height) >= 256 and width % 4 == 0 and height % 4 == 0:
-		var mode := Image.COMPRESS_ETC2 \
-				if OS.has_feature("mobile") or OS.has_feature("web") \
-				else Image.COMPRESS_S3TC
-		if image.compress(mode) != OK:
-			return image
-	return image
-
-
 ## The texture at path (jpg/png), decoded from its .txt when needed.
-## vram = true also prepares it for 3D use (mipmaps and VRAM compression),
-## used for the PBR maps of the tyres.
-static func load_texture(path: String, vram := false) -> Texture2D:
+static func load_texture(path: String) -> Texture2D:
 	if FileAccess.file_exists(path) and ResourceLoader.exists(path):
 		var loaded := load(path) as Texture2D
 		if loaded != null:
@@ -222,8 +156,6 @@ static func load_texture(path: String, vram := false) -> Texture2D:
 			else image.load_jpg_from_buffer(bytes)
 	if err != OK:
 		return null
-	if vram:
-		image = _prepare_image(image, true)
 	var texture := ImageTexture.create_from_image(image)
 	_textures[path] = texture
 	return texture

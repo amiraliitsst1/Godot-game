@@ -51,7 +51,7 @@ func _ready() -> void:
 			var box: AABB = mi.global_transform * mi.mesh.get_aabb()
 			aabb = box if first else aabb.merge(box)
 			first = false
-		# Real factory tyre size, fitted tyre model and all four PBR maps.
+		# Real factory tyre size and Amirali's tire.glb fitted on each wheel.
 		var dims := CarCatalog.tyre_dimensions(id)
 		if String(car.get("tyre", "")) == "" or dims.x < 0.15 or dims.y < 0.5:
 			print("FAIL ", id, " tyre size ", car.get("tyre", "")); failures += 1
@@ -63,12 +63,14 @@ func _ready() -> void:
 			if tyre_mesh == null:
 				print("FAIL ", id, " tyre model missing"); failures += 1
 				continue
-			var mat := tyre_mesh.material_override as StandardMaterial3D
+			# All four real tyre textures must be on the GLB material:
+			# albedo, normal, roughness and AO, none dropped.
+			var mat := tyre_mesh.get_active_material(0) as StandardMaterial3D
 			if mat == null or mat.albedo_texture == null \
 					or mat.normal_texture == null \
 					or mat.roughness_texture == null \
 					or mat.ao_texture == null:
-				print("FAIL ", id, " tyre PBR map missing"); failures += 1
+				print("FAIL ", id, " tyre textures missing"); failures += 1
 			var tbox: AABB = tyre_mesh.global_transform * tyre_mesh.mesh.get_aabb()
 			if absf(tbox.size.y - dims.y) > 0.01 \
 					or absf(tbox.size.x - dims.x) > 0.01:
