@@ -68,6 +68,20 @@ const HEAD_COLOR := Color(1.0, 0.95, 0.82)
 const TAIL_COLOR := Color(1.0, 0.07, 0.04)
 const AMBER_COLOR := Color(1.0, 0.55, 0.04)
 const REVERSE_COLOR := Color(0.95, 0.98, 1.0)
+## Off-state lens colours, checked against real photos of each car:
+## clear/white head and fog lamps, amber indicators, red tail lamps
+## and white reverse lamps. Several models ship pale or washed-out
+## lamp textures (Tondar 90, Samand, Rana, Pride Saba/111 rear lamps
+## are nearly white), so a translucent copy of the real lamp geometry
+## in the correct colour sits over the original lens. Only the colour
+## changes: shape, position and the original textures stay untouched.
+const LENS_COLORS: Dictionary = {
+	"head": Color(0.90, 0.95, 1.0, 0.45),
+	"tail": Color(0.82, 0.03, 0.02, 0.80),
+	"ind_left": Color(1.0, 0.46, 0.02, 0.50),
+	"ind_right": Color(1.0, 0.46, 0.02, 0.50),
+	"reverse": Color(0.95, 0.97, 1.0, 0.35),
+}
 
 static var _cache: Dictionary = {}  # car id -> built meshes/positions/eye
 
@@ -90,6 +104,37 @@ static func install(space: Node3D, body: Node3D, id: String) -> CarLights:
 	lights.transform = body.global_transform.affine_inverse() * space.global_transform
 	lights._build(space, id)
 	return lights
+
+
+## Adds the correct off-state lens colours over the lamp geometry of
+## a model built by CarCatalog.build_model (front +Z), so the garage
+## and the player car show the same lamp colours. The lit copies in
+## _build sit a few millimetres above these, so switching a lamp on
+## still covers the tint with its bright colour.
+static func apply_lens_colors(space: Node3D, id: String) -> void:
+	if not _cache.has(id):
+		# The builder wrapper is turned PI, so in its local space the
+		# model front points -Z; scan flipped so the cache always
+		# holds front +Z geometry like install() expects.
+		_cache[id] = _scan(space, id, true)
+	var data: Dictionary = _cache[id]
+	for key in LENS_COLORS:
+		var mesh: ArrayMesh = data["lens_meshes"].get(key)
+		if mesh == null:
+			continue
+		var node := MeshInstance3D.new()
+		node.name = "LensColor_" + key
+		node.mesh = mesh
+		var material := StandardMaterial3D.new()
+		material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		material.albedo_color = LENS_COLORS[key]
+		material.roughness = 0.18
+		material.metallic_specular = 0.7
+		material.cull_mode = BaseMaterial3D.CULL_DISABLED
+		node.material_override = material
+		node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		node.rotation.y = PI
+		space.add_child(node)
 
 
 ## Measured left lamp centres [head, tail, ind front, ind rear, reverse]
@@ -273,6 +318,22 @@ func tri_counts() -> Dictionary:
 	return result
 
 
+## Transform of node in space's coordinates, composed from local
+## transforms so it also works for a model that is not in the tree yet
+## (the garage builder), where global_transform is not settled.
+static func _relative_transform(space: Node3D, node: Node3D) -> Transform3D:
+	var chain: Array[Node3D] = []
+	var current: Node = node
+	while current != null and current != space:
+		if current is Node3D:
+			chain.append(current as Node3D)
+		current = current.get_parent()
+	var result := Transform3D.IDENTITY
+	for i in range(chain.size() - 1, -1, -1):
+		result = result * chain[i].transform
+	return result
+
+
 static func _has_any(text: String, words: Array) -> bool:
 	for word in words:
 		if text.contains(word):
@@ -285,9 +346,8 @@ static func _has_any(text: String, words: Array) -> bool:
 ## Reads the lamp surfaces of the model once per car and splits their
 ## triangles into the five lamp functions. Reading mesh arrays back is
 ## done once and cached, like DenaLights does.
-static func _scan(space: Node3D, id: String) -> Dictionary:
+static func _scan(space: Node3D, id: String, flip := false) -> Dictionary:
 	var half := CarCatalog.half_size(id)
-	var inv := space.global_transform.affine_inverse()
 	var tris: Array = []  # [centroid, verts, normals, is_lamp_material]
 	var steer: Array[Vector3] = []
 	var height := 0.0
@@ -295,7 +355,10 @@ static func _scan(space: Node3D, id: String) -> Dictionary:
 		var mi := node as MeshInstance3D
 		if mi.mesh == null:
 			continue
-		var xf := inv * mi.global_transform
+		var xf := _relative_transform(space, mi)
+		if flip:
+			xf = Transform3D(Basis(Vector3(-1, 0, 0), Vector3(0, 1, 0),
+					Vector3(0, 0, -1)), Vector3.ZERO) * xf
 		var box: AABB = xf * mi.mesh.get_aabb()
 		height = maxf(height, box.position.y + box.size.y)
 		for s in mi.mesh.get_surface_count():
@@ -415,8 +478,10 @@ static func _scan(space: Node3D, id: String) -> Dictionary:
 			_add_sum(sums, ("indf_" if i == 2 else "indr_") + ("l" if side > 0.0 else "r"), at)
 
 	var meshes := {}
+	var lens_meshes := {}
 	for key in buckets:
-		meshes[key] = _mesh_from(buckets[key])
+		meshes[key] = _mesh_from(buckets[key], 0.016)
+		lens_meshes[key] = _mesh_from(buckets[key], 0.010)
 	var positions := {}
 	for key in sums:
 		positions[key] = sums[key][0] / float(sums[key][1])
@@ -428,7 +493,8 @@ static func _scan(space: Node3D, id: String) -> Dictionary:
 				var p: Vector3 = positions[key]
 				positions[mirror] = Vector3(-p.x, p.y, p.z)
 
-	return {"meshes": meshes, "positions": positions,
+	return {"meshes": meshes, "lens_meshes": lens_meshes,
+			"positions": positions,
 			"eye": _estimate_eye(id, steer, height)}
 
 
@@ -457,8 +523,16 @@ static func _split_cluster(cluster: Array, is_front: bool,
 			if c.x * side <= 0.14:
 				continue
 			own.append(tri)
-			xmin = minf(xmin, absf(c.x))
-			xmax = maxf(xmax, absf(c.x))
+			# Span of the lamp row itself, not the fog lamps below it:
+			# otherwise the whole head lamp counts as the outer strip.
+			if c.y > 0.50 and c.y < 1.05:
+				xmin = minf(xmin, absf(c.x))
+				xmax = maxf(xmax, absf(c.x))
+		if xmax <= xmin:
+			for tri in own:
+				var c: Vector3 = tri[0]
+				xmin = minf(xmin, absf(c.x))
+				xmax = maxf(xmax, absf(c.x))
 		if own.is_empty():
 			continue
 		var span := maxf(xmax - xmin, 0.01)
@@ -467,10 +541,10 @@ static func _split_cluster(cluster: Array, is_front: bool,
 		for tri in own:
 			var c: Vector3 = tri[0]
 			var across := (absf(c.x) - xmin) / span
-			if across > 0.78 and (not is_front or c.y > 0.48):
+			if across > 0.85 and c.y < (1.02 if is_front else 1.20) and (not is_front or c.y > 0.48):
 				buckets[ind_key].append(tri)
 				_add_sum(sums, ("indf" if is_front else "indr") + side_suffix, c)
-			elif not is_front and across < 0.20 and c.y < 1.05:
+			elif not is_front and across < 0.12 and c.y < 1.05:
 				buckets["reverse"].append(tri)
 				_add_sum(sums, "rev" + side_suffix, c)
 			elif is_front:
@@ -483,7 +557,7 @@ static func _split_cluster(cluster: Array, is_front: bool,
 		# Centre rear: full-width light bar / high brake lamp.
 		for tri in cluster:
 			var c: Vector3 = tri[0]
-			if absf(c.x) <= 0.14 and c.y > 0.55:
+			if absf(c.x) <= 0.14 and c.y > 0.55 and c.y < 1.05:
 				buckets["tail"].append(tri)
 
 
@@ -516,7 +590,7 @@ static func _merge_tris(tris: Array) -> Array:
 	return [tris[0][0], verts, normals, false]
 
 
-static func _mesh_from(bucket: Array) -> ArrayMesh:
+static func _mesh_from(bucket: Array, lift: float) -> ArrayMesh:
 	if bucket.is_empty():
 		return null
 	var verts := PackedVector3Array()
@@ -527,7 +601,7 @@ static func _mesh_from(bucket: Array) -> ArrayMesh:
 		for i in tri_v.size():
 			# Sit a few millimetres proud of the lens so the lit copy
 			# never z-fights the original lamp surface.
-			verts.append(tri_v[i] + tri_n[i] * 0.006)
+			verts.append(tri_v[i] + tri_n[i] * lift)
 			normals.append(tri_n[i])
 	var arrays: Array = []
 	arrays.resize(Mesh.ARRAY_MAX)

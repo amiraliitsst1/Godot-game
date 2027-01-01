@@ -11,6 +11,7 @@ extends RefCounted
 ## (ARCHIVED_IDS), so the game always starts with one of the 22 new cars.
 
 const EmbeddedAssets = preload("res://scripts/car/embedded_assets.gd")
+const CarLightsScript = preload("res://scripts/car/car_lights.gd")
 
 ## Fallback model when a saved choice cannot be used.
 const DEFAULT_ID := "dena-plus-new"
@@ -478,6 +479,9 @@ static func build_model(id: String) -> Node3D:
 	add_real_tyres(wrapper, String(car["id"]))
 	paint(wrapper, String(car["id"]))
 	paint_rims(wrapper, String(car["id"]))
+	# Correct off-state lamp colours (red tail, amber indicators,
+	# clear head/reverse) over the original lens textures.
+	CarLightsScript.apply_lens_colors(wrapper, String(car["id"]))
 	# The saved exhaust: the sport muffler model, or factory (nothing added).
 	SportExhaust.apply(wrapper, String(car["id"]),
 			exhaust_index(String(car["id"])))
