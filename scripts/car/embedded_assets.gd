@@ -113,7 +113,7 @@ static func _convert_importer_meshes(node: Node) -> void:
 
 ## The texture at path (jpg/png), decoded from its .txt when needed.
 static func load_texture(path: String) -> Texture2D:
-	if FileAccess.file_exists(path):
+	if FileAccess.file_exists(path) and ResourceLoader.exists(path):
 		var loaded := load(path) as Texture2D
 		if loaded != null:
 			return loaded

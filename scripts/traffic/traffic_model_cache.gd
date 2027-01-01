@@ -84,6 +84,7 @@ static func _source(model_id: String) -> Node3D:
 	if GLB23_PATHS.has(model_id):
 		# Lazy load so the extra models cost nothing until first used.
 		instance = EmbeddedAssets.load_model(String(GLB23_PATHS[model_id]))
+		CarCatalog.add_real_tyres(instance, model_id)
 	else:
 		instance = (MODEL_SCENES[model_id] as PackedScene).instantiate() as Node3D
 	TrafficMaterials.apply_to(instance, model_id, TrafficMaterials.WHITE_PAINT)

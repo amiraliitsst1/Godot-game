@@ -30,92 +30,94 @@ const ARCHIVED_IDS := {
 ## values multiply the PlayerCar settings, so the Dena Plus (all 1.0) keeps
 ## its tuning. "weight" makes heavier cars steer and answer a little slower.
 ## "pitch" and "volume_db" shape the engine sound. Those are game values.
+## "tyre" is the real factory tyre size of the model (checked on the web),
+## used to size the wheels exactly: width, sidewall and rim diameter.
 const CARS: Array[Dictionary] = [
-	{"id": "paykan", "price": 0, "price_toman": 250000000, "name": "پیکان ۱۶۰۰", "path": "res://assets/models/cars23/ikco-paykan-1600i.fbx", "glb23": true,
+	{"id": "paykan", "tyre": "175/70R13", "price": 0, "price_toman": 250000000, "name": "پیکان ۱۶۰۰", "path": "res://assets/models/cars23/ikco-paykan-1600i.fbx", "glb23": true,
 		"hp": 80, "top_kmh": 160, "zero100": 13.5, "engine_cc": 1598, "half_width": 0.82, "half_length": 2.11,
 		"speed": 0.72, "power": 0.55, "traction": 0.72, "brake": 0.72, "handling": 0.82, "weight": 0.92,
 		"pitch": 1.22, "volume_db": 0.0},
-	{"id": "kia-pride", "price": 0, "price_toman": 320000000, "name": "کیا پراید", "path": "res://assets/models/cars23/kia-pride.fbx", "glb23": true,
+	{"id": "kia-pride", "tyre": "165/65R13", "price": 0, "price_toman": 320000000, "name": "کیا پراید", "path": "res://assets/models/cars23/kia-pride.fbx", "glb23": true,
 		"hp": 63, "top_kmh": 150, "zero100": 14.0, "engine_cc": 1323, "half_width": 0.82, "half_length": 2.09,
 		"speed": 0.78, "power": 0.65, "traction": 0.78, "brake": 0.78, "handling": 0.90, "weight": 0.87,
 		"pitch": 1.18, "volume_db": 0.0},
-	{"id": "pride-saba", "price": 0, "price_toman": 350000000, "name": "پراید صبا", "path": "res://assets/models/cars23/saipa-pride-saba.fbx", "glb23": true,
+	{"id": "pride-saba", "tyre": "165/65R13", "price": 0, "price_toman": 350000000, "name": "پراید صبا", "path": "res://assets/models/cars23/saipa-pride-saba.fbx", "glb23": true,
 		"hp": 63, "top_kmh": 165, "zero100": 14.5, "engine_cc": 1323, "half_width": 0.82, "half_length": 2.09,
 		"speed": 0.77, "power": 0.64, "traction": 0.78, "brake": 0.78, "handling": 0.88, "weight": 0.88,
 		"pitch": 1.18, "volume_db": 0.0},
-	{"id": "pride132-new", "price": 0, "price_toman": 400000000, "name": "پراید ۱۳۲", "path": "res://assets/models/cars23/saipa-pride-132.fbx", "glb23": true,
+	{"id": "pride132-new", "tyre": "165/65R13", "price": 0, "price_toman": 400000000, "name": "پراید ۱۳۲", "path": "res://assets/models/cars23/saipa-pride-132.fbx", "glb23": true,
 		"hp": 63, "top_kmh": 165, "zero100": 14.0, "engine_cc": 1323, "half_width": 0.82, "half_length": 2.09,
 		"speed": 0.78, "power": 0.65, "traction": 0.78, "brake": 0.78, "handling": 0.90, "weight": 0.87,
 		"pitch": 1.18, "volume_db": 0.0},
-	{"id": "pride111", "price": 0, "price_toman": 440000000, "name": "پراید ۱۱۱", "path": "res://assets/models/cars23/saipa-pride-111.fbx", "glb23": true,
+	{"id": "pride111", "tyre": "165/65R13", "price": 0, "price_toman": 440000000, "name": "پراید ۱۱۱", "path": "res://assets/models/cars23/saipa-pride-111.fbx", "glb23": true,
 		"hp": 63, "top_kmh": 165, "zero100": 13.5, "engine_cc": 1323, "half_width": 0.82, "half_length": 1.95,
 		"speed": 0.77, "power": 0.64, "traction": 0.79, "brake": 0.82, "handling": 0.92, "weight": 0.86,
 		"pitch": 1.18, "volume_db": 0.0},
-	{"id": "pride151", "price": 0, "price_toman": 470000000, "name": "پراید ۱۵۱", "path": "res://assets/models/cars23/saipa-pride-151.fbx", "glb23": true,
+	{"id": "pride151", "tyre": "165/70R13", "price": 0, "price_toman": 470000000, "name": "پراید ۱۵۱", "path": "res://assets/models/cars23/saipa-pride-151.fbx", "glb23": true,
 		"hp": 63, "top_kmh": 160, "zero100": 15.0, "engine_cc": 1323, "half_width": 0.82, "half_length": 2.05,
 		"speed": 0.76, "power": 0.62, "traction": 0.78, "brake": 0.80, "handling": 0.86, "weight": 0.95,
 		"pitch": 1.20, "volume_db": 0.0},
-	{"id": "tiba", "price": 0, "price_toman": 520000000, "name": "تیبا", "path": "res://assets/models/cars23/saipa-tiba.fbx", "glb23": true,
+	{"id": "tiba", "tyre": "175/70R13", "price": 0, "price_toman": 520000000, "name": "تیبا", "path": "res://assets/models/cars23/saipa-tiba.fbx", "glb23": true,
 		"hp": 87, "top_kmh": 170, "zero100": 13.0, "engine_cc": 1503, "half_width": 0.82, "half_length": 2.03,
 		"speed": 0.82, "power": 0.70, "traction": 0.84, "brake": 0.88, "handling": 0.92, "weight": 0.90,
 		"pitch": 1.12, "volume_db": 0.0},
-	{"id": "arisun", "price": 0, "price_toman": 600000000, "name": "آریسان", "path": "res://assets/models/cars23/ikco-arisun.fbx", "glb23": true,
+	{"id": "arisun", "tyre": "185/65R15", "price": 0, "price_toman": 600000000, "name": "آریسان", "path": "res://assets/models/cars23/ikco-arisun.fbx", "glb23": true,
 		"hp": 86, "top_kmh": 160, "zero100": 14.0, "engine_cc": 1697, "half_width": 0.88, "half_length": 2.20,
 		"speed": 0.80, "power": 0.68, "traction": 0.80, "brake": 0.82, "handling": 0.82, "weight": 1.10,
 		"pitch": 0.92, "volume_db": 0.0},
-	{"id": "quik-r", "price": 0, "price_toman": 680000000, "name": "کوییک R", "path": "res://assets/models/cars23/saipa-quik-r.fbx", "glb23": true,
+	{"id": "quik-r", "tyre": "185/60R14", "price": 0, "price_toman": 680000000, "name": "کوییک R", "path": "res://assets/models/cars23/saipa-quik-r.fbx", "glb23": true,
 		"hp": 87, "top_kmh": 170, "zero100": 13.0, "engine_cc": 1503, "half_width": 0.86, "half_length": 1.97,
 		"speed": 0.84, "power": 0.72, "traction": 0.86, "brake": 0.90, "handling": 0.98, "weight": 0.90,
 		"pitch": 1.10, "volume_db": 0.0},
-	{"id": "runna", "price": 0, "price_toman": 720000000, "name": "رانا", "path": "res://assets/models/cars23/ikco-runna.fbx", "glb23": true,
+	{"id": "runna", "tyre": "185/65R14", "price": 0, "price_toman": 720000000, "name": "رانا", "path": "res://assets/models/cars23/ikco-runna.fbx", "glb23": true,
 		"hp": 105, "top_kmh": 189, "zero100": 12.5, "engine_cc": 1587, "half_width": 0.87, "half_length": 2.12,
 		"speed": 0.88, "power": 0.78, "traction": 0.88, "brake": 0.90, "handling": 0.92, "weight": 1.00,
 		"pitch": 1.05, "volume_db": 0.0},
-	{"id": "samand-lx", "price": 0, "price_toman": 750000000, "name": "سمند LX", "path": "res://assets/models/cars23/ikco-samand-lx.fbx", "glb23": true,
+	{"id": "samand-lx", "tyre": "185/65R15", "price": 0, "price_toman": 750000000, "name": "سمند LX", "path": "res://assets/models/cars23/ikco-samand-lx.fbx", "glb23": true,
 		"hp": 100, "top_kmh": 185, "zero100": 13.0, "engine_cc": 1761, "half_width": 0.88, "half_length": 2.23,
 		"speed": 0.90, "power": 0.80, "traction": 0.88, "brake": 0.90, "handling": 0.90, "weight": 1.08,
 		"pitch": 0.94, "volume_db": 0.0},
-	{"id": "405glx", "price": 0, "price_toman": 780000000, "name": "پژو ۴۰۵ GLX", "path": "res://assets/models/cars23/peugeot-405-glx.fbx", "glb23": true,
+	{"id": "405glx", "tyre": "185/65R14", "price": 0, "price_toman": 780000000, "name": "پژو ۴۰۵ GLX", "path": "res://assets/models/cars23/peugeot-405-glx.fbx", "glb23": true,
 		"hp": 97, "top_kmh": 185, "zero100": 12.0, "engine_cc": 1761, "half_width": 0.87, "half_length": 2.18,
 		"speed": 0.92, "power": 0.83, "traction": 0.90, "brake": 0.91, "handling": 0.93, "weight": 1.06,
 		"pitch": 0.90, "volume_db": 0.0},
-	{"id": "405slx-new", "price": 0, "price_toman": 820000000, "name": "پژو ۴۰۵ SLX", "path": "res://assets/models/cars23/peugeot-405-slx.fbx", "glb23": true,
+	{"id": "405slx-new", "tyre": "185/65R14", "price": 0, "price_toman": 820000000, "name": "پژو ۴۰۵ SLX", "path": "res://assets/models/cars23/peugeot-405-slx.fbx", "glb23": true,
 		"hp": 105, "top_kmh": 190, "zero100": 11.5, "engine_cc": 1587, "half_width": 0.87, "half_length": 2.18,
 		"speed": 0.90, "power": 0.80, "traction": 0.89, "brake": 0.90, "handling": 0.92, "weight": 1.06,
 		"pitch": 0.92, "volume_db": 0.0},
-	{"id": "tondar90", "price": 0, "price_toman": 880000000, "name": "تندر ۹۰", "path": "res://assets/models/cars23/saipa-tiba-2.fbx", "glb23": true,
+	{"id": "tondar90", "tyre": "185/65R15", "price": 0, "price_toman": 880000000, "name": "تندر ۹۰", "path": "res://assets/models/cars23/saipa-tiba-2.fbx", "glb23": true,
 		"hp": 105, "top_kmh": 175, "zero100": 10.5, "engine_cc": 1598, "half_width": 0.87, "half_length": 2.10,
 		"speed": 0.87, "power": 0.76, "traction": 0.85, "brake": 0.92, "handling": 0.90, "weight": 1.02,
 		"pitch": 0.96, "volume_db": 0.0},
-	{"id": "206xs", "price": 0, "price_toman": 920000000, "name": "پژو ۲۰۶ XS", "path": "res://assets/models/cars23/peugeot-206-xs.fbx", "glb23": true,
+	{"id": "206xs", "tyre": "185/65R14", "price": 0, "price_toman": 920000000, "name": "پژو ۲۰۶ XS", "path": "res://assets/models/cars23/peugeot-206-xs.fbx", "glb23": true,
 		"hp": 110, "top_kmh": 193, "zero100": 9.6, "engine_cc": 1587, "half_width": 0.83, "half_length": 1.90,
 		"speed": 0.90, "power": 0.82, "traction": 0.91, "brake": 0.96, "handling": 1.05, "weight": 0.92,
 		"pitch": 1.10, "volume_db": 0.0},
-	{"id": "pars-tu5", "price": 0, "price_toman": 980000000, "name": "پژو پارس TU5", "path": "res://assets/models/cars23/ikco-peugeot-pars-tu5.fbx", "glb23": true,
+	{"id": "pars-tu5", "tyre": "185/65R15", "price": 0, "price_toman": 980000000, "name": "پژو پارس TU5", "path": "res://assets/models/cars23/ikco-peugeot-pars-tu5.fbx", "glb23": true,
 		"hp": 105, "top_kmh": 190, "zero100": 11.5, "engine_cc": 1587, "half_width": 0.88, "half_length": 2.22,
 		"speed": 0.94, "power": 0.88, "traction": 0.90, "brake": 0.92, "handling": 0.94, "weight": 1.05,
 		"pitch": 0.98, "volume_db": 0.0},
-	{"id": "xantia", "price": 0, "price_toman": 1050000000, "name": "زانتیا", "path": "res://assets/models/cars23/citroen-xantia.fbx", "glb23": true,
+	{"id": "xantia", "tyre": "185/65R15", "price": 0, "price_toman": 1050000000, "name": "زانتیا", "path": "res://assets/models/cars23/citroen-xantia.fbx", "glb23": true,
 		"hp": 135, "top_kmh": 205, "zero100": 9.5, "engine_cc": 1998, "half_width": 0.88, "half_length": 2.19,
 		"speed": 0.98, "power": 0.95, "traction": 0.92, "brake": 0.95, "handling": 0.95, "weight": 1.05,
 		"pitch": 0.88, "volume_db": 0.0},
-	{"id": "207", "price": 0, "price_toman": 1150000000, "name": "پژو ۲۰۷", "path": "res://assets/models/cars23/peugeot-207.fbx", "glb23": true,
+	{"id": "207", "tyre": "185/65R14", "price": 0, "price_toman": 1150000000, "name": "پژو ۲۰۷", "path": "res://assets/models/cars23/peugeot-207.fbx", "glb23": true,
 		"hp": 105, "top_kmh": 190, "zero100": 11.0, "engine_cc": 1587, "half_width": 0.87, "half_length": 1.99,
 		"speed": 0.92, "power": 0.85, "traction": 0.92, "brake": 0.96, "handling": 1.02, "weight": 0.95,
 		"pitch": 1.05, "volume_db": 0.0},
-	{"id": "shahin", "price": 0, "price_toman": 1200000000, "name": "شاهین", "path": "res://assets/models/cars23/saipa-shahin.fbx", "glb23": true,
+	{"id": "shahin", "tyre": "185/65R15", "price": 0, "price_toman": 1200000000, "name": "شاهین", "path": "res://assets/models/cars23/saipa-shahin.fbx", "glb23": true,
 		"hp": 110, "top_kmh": 190, "zero100": 12.0, "engine_cc": 1497, "half_width": 0.90, "half_length": 2.20,
 		"speed": 0.94, "power": 0.88, "traction": 0.92, "brake": 0.94, "handling": 0.95, "weight": 1.05,
 		"pitch": 0.96, "volume_db": 0.0},
-	{"id": "tara", "price": 0, "price_toman": 1250000000, "name": "تارا", "path": "res://assets/models/cars23/ikco-tara.fbx", "glb23": true,
+	{"id": "tara", "tyre": "205/55R16", "price": 0, "price_toman": 1250000000, "name": "تارا", "path": "res://assets/models/cars23/ikco-tara.fbx", "glb23": true,
 		"hp": 113, "top_kmh": 190, "zero100": 12.5, "engine_cc": 1587, "half_width": 0.90, "half_length": 2.24,
 		"speed": 0.96, "power": 0.90, "traction": 0.92, "brake": 0.94, "handling": 0.96, "weight": 1.04,
 		"pitch": 0.97, "volume_db": 0.0},
-	{"id": "dena-plus-new", "price": 0, "price_toman": 1350000000, "name": "دنا پلاس", "path": "res://assets/models/cars23/ikco-dena-plus.fbx", "glb23": true,
+	{"id": "dena-plus-new", "tyre": "205/50R16", "price": 0, "price_toman": 1350000000, "name": "دنا پلاس", "path": "res://assets/models/cars23/ikco-dena-plus.fbx", "glb23": true,
 		"hp": 115, "top_kmh": 190, "zero100": 12.0, "engine_cc": 1648, "half_width": 0.90, "half_length": 2.25,
 		"speed": 1.00, "power": 1.00, "traction": 1.00, "brake": 1.00, "handling": 1.00, "weight": 1.00,
 		"pitch": 1.00, "volume_db": 0.0},
-	{"id": "tiggo8", "price": 0, "price_toman": 3900000000, "name": "چری تیگو ۸ پرو", "path": "res://assets/models/cars23/chery-tiggo-8-pro.fbx", "glb23": true,
+	{"id": "tiggo8", "tyre": "235/55R18", "price": 0, "price_toman": 3900000000, "name": "چری تیگو ۸ پرو", "path": "res://assets/models/cars23/chery-tiggo-8-pro.fbx", "glb23": true,
 		"hp": 197, "top_kmh": 200, "zero100": 8.9, "engine_cc": 1598, "half_width": 0.93, "half_length": 2.33,
 		"speed": 1.02, "power": 1.05, "traction": 0.95, "brake": 1.00, "handling": 0.95, "weight": 1.25,
 		"pitch": 0.85, "volume_db": 0.0},
@@ -473,7 +475,7 @@ static func build_model(id: String) -> Node3D:
 	wrapper.name = "Car23_" + String(car["id"])
 	wrapper.rotation.y = PI
 	wrapper.add_child(model)
-	_add_real_tyres(wrapper)
+	add_real_tyres(wrapper, String(car["id"]))
 	paint(wrapper, String(car["id"]))
 	paint_rims(wrapper, String(car["id"]))
 	# The saved exhaust: the sport muffler model, or factory (nothing added).
@@ -482,92 +484,177 @@ static func build_model(id: String) -> Node3D:
 	return wrapper
 
 
-## Realistic tyres for every car: the source models have plain, washed-out
-## rubber, so each wheel gets a tread ring with real grooves and a matte
-## sidewall ring with raised size lettering, sized from that wheel's own
-## bounding box. Nothing is removed and the rims stay untouched. The
-## detail nodes ride along into the wheel pivots in make_wheels, so they
-## spin and steer with the wheel.
-static var _tread_material: StandardMaterial3D
-static var _sidewall_material: StandardMaterial3D
+## Real tyres for every car: one tyre from Amirali's pile-of-tires model
+## (assets/models/parts/real_tyre.fbx, outer diameter normalised to 1 m)
+## with all four of its PBR maps (albedo, normal, roughness and AO; none
+## is dropped), fitted at the real factory size of each car ("tyre" in
+## CARS). The original wheel meshes (tyre, rim and hub together) are
+## scaled around their own centre to that exact diameter and width, so
+## the rim of every car is preserved and sits inside the new tyre, and
+## nothing is removed. The detail nodes ride along into the wheel pivots
+## in make_wheels, so they spin and steer with the wheel. Traffic uses
+## the same fitting through add_real_tyres.
+static var _tyre_material: StandardMaterial3D
+static var _tyre_template: Node3D
 
 
-static func _tyre_materials() -> void:
-	if _tread_material != null:
+## Real dimensions of a car's factory tyre in metres:
+## x = section width, y = overall diameter, z = rim diameter.
+static func tyre_dimensions(id: String) -> Vector3:
+	var size := String(get_car(id).get("tyre", "185/65R15"))
+	var parts := size.split("/")
+	var width := float(parts[0]) / 1000.0
+	var aspect := float(parts[1].split("R")[0]) / 100.0
+	var rim := float(parts[1].split("R")[1]) * 0.0254
+	return Vector3(width, rim + 2.0 * width * aspect, rim)
+
+
+static func _real_tyre_material() -> StandardMaterial3D:
+	if _tyre_material != null:
+		return _tyre_material
+	_tyre_material = StandardMaterial3D.new()
+	_tyre_material.resource_name = "real_tyre"
+	# The source maps are very dark; lift them so the tread reads in game.
+	_tyre_material.albedo_color = Color(1.7, 1.7, 1.7)
+	_tyre_material.albedo_texture = EmbeddedAssets.load_texture(
+			"res://assets/textures/tyre/real_tyre_albedo.png")
+	_tyre_material.normal_enabled = true
+	_tyre_material.normal_scale = 1.5
+	_tyre_material.normal_texture = EmbeddedAssets.load_texture(
+			"res://assets/textures/tyre/real_tyre_normal.png")
+	_tyre_material.roughness = 1.0
+	_tyre_material.roughness_texture = EmbeddedAssets.load_texture(
+			"res://assets/textures/tyre/real_tyre_roughness.png")
+	_tyre_material.ao_enabled = true
+	_tyre_material.ao_light_affect = 0.35
+	_tyre_material.ao_texture = EmbeddedAssets.load_texture(
+			"res://assets/textures/tyre/real_tyre_ao.png")
+	_tyre_material.metallic = 0.0
+	_tyre_material.cull_mode = BaseMaterial3D.CULL_DISABLED
+	return _tyre_material
+
+
+static func _real_tyre_template() -> Node3D:
+	if _tyre_template != null:
+		return _tyre_template
+	_tyre_template = EmbeddedAssets.load_model(
+			"res://assets/models/parts/real_tyre.fbx")
+	if _tyre_template != null:
+		for node in _tyre_template.find_children("*", "MeshInstance3D",
+				true, false):
+			(node as MeshInstance3D).material_override = \
+					_real_tyre_material()
+	return _tyre_template
+
+
+## Transform of a mesh in wrapper space (wrapper may not be in the tree).
+static func _chain_transform(wrapper: Node3D, node: Node) -> Transform3D:
+	var chain := Transform3D.IDENTITY
+	var cursor: Node = node
+	while cursor != null and cursor != wrapper:
+		if cursor is Node3D:
+			chain = (cursor as Node3D).transform * chain
+		cursor = cursor.get_parent()
+	return chain
+
+
+## Scales one wheel mesh (in wrapper space) around old_centre to the new
+## centre and size, by rewriting its vertices; materials are preserved.
+static func _scale_wheel_mesh(mesh_instance: MeshInstance3D,
+		chain: Transform3D, old_centre: Vector3, new_centre: Vector3,
+		factors: Vector3) -> void:
+	var source := mesh_instance.mesh
+	if source == null:
 		return
-	_tread_material = StandardMaterial3D.new()
-	_tread_material.albedo_texture = EmbeddedAssets.load_texture(
-			"res://assets/textures/tyre/tread.png")
-	_tread_material.texture_repeat = 2
-	_tread_material.uv1_scale = Vector3(24.0, 1.0, 1.0)
-	_tread_material.roughness = 0.95
-	_sidewall_material = StandardMaterial3D.new()
-	_sidewall_material.albedo_texture = EmbeddedAssets.load_texture(
-			"res://assets/textures/tyre/sidewall.png")
-	_sidewall_material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	_sidewall_material.roughness = 0.92
-	_sidewall_material.cull_mode = BaseMaterial3D.CULL_DISABLED
+	var mesh := ArrayMesh.new()
+	var inverse := chain.affine_inverse()
+	for surface in source.get_surface_count():
+		var arrays := source.surface_get_arrays(surface)
+		var verts: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+		for i in verts.size():
+			var point := chain * verts[i]
+			point = new_centre + (point - old_centre) * factors
+			verts[i] = inverse * point
+		arrays[Mesh.ARRAY_VERTEX] = verts
+		var normals: PackedVector3Array = arrays[Mesh.ARRAY_NORMAL]
+		if normals.size() == verts.size():
+			for i in normals.size():
+				var normal := (chain.basis * normals[i]) / factors
+				normals[i] = (inverse.basis * normal).normalized()
+			arrays[Mesh.ARRAY_NORMAL] = normals
+		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+		mesh.surface_set_material(surface,
+				mesh_instance.get_active_material(surface))
+	mesh_instance.mesh = mesh
 
 
-static func _add_real_tyres(wrapper: Node3D) -> void:
-	_tyre_materials()
-	var found: Array = []
+## Fits the real tyre model at the factory size of car id onto every
+## wheel of wrapper (garage, player and traffic models alike).
+static func add_real_tyres(wrapper: Node3D, id: String) -> void:
+	var template := _real_tyre_template()
+	if template == null:
+		return
+	var dims := tyre_dimensions(id)
+	var target_width := dims.x
+	var target_diameter := dims.y
+	var meshes: Array[MeshInstance3D] = []
+	var boxes: Array[AABB] = []
+	var chains: Array[Transform3D] = []
 	for node in wrapper.find_children("*", "MeshInstance3D", true, false):
 		var mesh_instance := node as MeshInstance3D
-		var label := String(mesh_instance.name).to_lower()
-		if mesh_instance.mesh == null or not (label.begins_with("tire") \
-				or label.begins_with("wheel") or label.begins_with("cylinder")):
+		if mesh_instance.mesh == null:
 			continue
-		# Transform of the mesh in wrapper space (wrapper may not be in tree).
-		var chain := Transform3D.IDENTITY
-		var cursor: Node = mesh_instance
-		while cursor != null and cursor != wrapper:
-			if cursor is Node3D:
-				chain = (cursor as Node3D).transform * chain
-			cursor = cursor.get_parent()
-		var box := chain * mesh_instance.mesh.get_aabb()
+		var chain := _chain_transform(wrapper, mesh_instance)
+		meshes.append(mesh_instance)
+		chains.append(chain)
+		boxes.append(chain * mesh_instance.mesh.get_aabb())
+	# The four wheels, one per corner.
+	var wheels: Dictionary = {}
+	for i in meshes.size():
+		var label := String(meshes[i].name).to_lower()
+		if not (label.begins_with("tire") or label.begins_with("wheel") \
+				or label.begins_with("cylinder")):
+			continue
+		var box := boxes[i]
 		if box.size.y < 0.35 or box.size.y > 0.95:
 			continue
-		found.append(box)
-	# Keep the four biggest, one per corner.
-	var corners: Dictionary = {}
-	for box in found:
-		var centre: Vector3 = box.get_center()
-		var slot := (0 if centre.z > 0.0 else 2) + (0 if centre.x > 0.0 else 1)
-		if not corners.has(slot) or box.size.y > corners[slot].size.y:
-			corners[slot] = box
-	for slot in corners:
-		var box: AABB = corners[slot]
 		var centre := box.get_center()
-		var radius := box.size.y * 0.5
-		var width := clampf(box.size.x, 0.12, 0.32)
+		var slot := (0 if centre.z > 0.0 else 2) + (0 if centre.x > 0.0 else 1)
+		if not wheels.has(slot) or box.size.y > wheels[slot].size.y:
+			wheels[slot] = box
+	for slot in wheels:
+		var box: AABB = wheels[slot]
+		var old_centre := box.get_center()
+		# Outer face stays flush with the arch, tread touches the ground.
+		var outward := 1.0 if old_centre.x > 0.0 else -1.0
+		var new_centre := Vector3(
+				outward * (absf(old_centre.x) + box.size.x * 0.5
+						- target_width * 0.5),
+				target_diameter * 0.5, old_centre.z)
+		var factors := Vector3(target_width / box.size.x,
+				target_diameter / box.size.y,
+				target_diameter / box.size.z)
+		# Scale the whole original wheel (tyre, rim, hub) to the real size.
+		for i in meshes.size():
+			var offset := boxes[i].get_center() - old_centre
+			var biggest := maxf(boxes[i].size.x,
+					maxf(boxes[i].size.y, boxes[i].size.z))
+			if absf(offset.x) < 0.25 and Vector2(offset.y, offset.z).length() \
+					< 0.15 and biggest <= box.size.y + 0.04:
+				_scale_wheel_mesh(meshes[i], chains[i], old_centre,
+						new_centre, factors)
+		# The tyre model itself, exact diameter and width. Its axis is Y
+		# in the FBX (diameter 1 m, width 0.296 m), so turn it to X.
 		var detail := Node3D.new()
 		detail.name = "RealTyreDetail%d" % slot
-		detail.position = centre
+		detail.position = new_centre
 		wrapper.add_child(detail)
-		# Tread ring around the contact surface.
-		var tread := MeshInstance3D.new()
-		var torus := TorusMesh.new()
-		torus.inner_radius = radius * 0.86
-		torus.outer_radius = radius + 0.004
-		torus.rings = 40
-		torus.ring_segments = 10
-		tread.mesh = torus
-		tread.material_override = _tread_material
-		tread.rotation_degrees = Vector3(0, 0, 90)
-		tread.scale = Vector3(1, width / maxf(0.02, (torus.outer_radius \
-				- torus.inner_radius) * 2.0), 1)
-		detail.add_child(tread)
-		# Matte sidewall with lettering on the outer face.
-		var side := MeshInstance3D.new()
-		var quad := QuadMesh.new()
-		quad.size = Vector2(radius * 2.0, radius * 2.0)
-		side.mesh = quad
-		side.material_override = _sidewall_material
-		var outward := 1.0 if centre.x > 0.0 else -1.0
-		side.position = Vector3(outward * (width * 0.5 + 0.003), 0, 0)
-		side.rotation_degrees = Vector3(0, 90.0 * outward, 0)
-		detail.add_child(side)
+		var tyre := template.duplicate() as Node3D
+		tyre.name = "RealTyre"
+		tyre.rotation_degrees = Vector3(0, 0, 90)
+		tyre.scale = Vector3(target_diameter, target_width / 0.2963,
+				target_diameter / 0.9945)
+		detail.add_child(tyre)
 
 
 ## Puts each wheel of a traffic model (tyre, rim and hub cap) under a pivot at

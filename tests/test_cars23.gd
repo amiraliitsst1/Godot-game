@@ -51,6 +51,31 @@ func _ready() -> void:
 			var box: AABB = mi.global_transform * mi.mesh.get_aabb()
 			aabb = box if first else aabb.merge(box)
 			first = false
+		# Real factory tyre size, fitted tyre model and all four PBR maps.
+		var dims := CarCatalog.tyre_dimensions(id)
+		if String(car.get("tyre", "")) == "" or dims.x < 0.15 or dims.y < 0.5:
+			print("FAIL ", id, " tyre size ", car.get("tyre", "")); failures += 1
+		var tyre_details := 0
+		for n in model.find_children("RealTyreDetail*", "Node3D", true, false):
+			tyre_details += 1
+			var found_meshes := n.find_children("*", "MeshInstance3D", true, false)
+			var tyre_mesh := found_meshes[0] as MeshInstance3D if found_meshes.size() > 0 else null
+			if tyre_mesh == null:
+				print("FAIL ", id, " tyre model missing"); failures += 1
+				continue
+			var mat := tyre_mesh.material_override as StandardMaterial3D
+			if mat == null or mat.albedo_texture == null \
+					or mat.normal_texture == null \
+					or mat.roughness_texture == null \
+					or mat.ao_texture == null:
+				print("FAIL ", id, " tyre PBR map missing"); failures += 1
+			var tbox: AABB = tyre_mesh.global_transform * tyre_mesh.mesh.get_aabb()
+			if absf(tbox.size.y - dims.y) > 0.01 \
+					or absf(tbox.size.x - dims.x) > 0.01:
+				print("FAIL ", id, " tyre dims ", tbox.size, " want ", dims)
+				failures += 1
+		if tyre_details != 4:
+			print("FAIL ", id, " tyre details=", tyre_details); failures += 1
 		var wheels := CarCatalog.make_wheels(model, space)
 		if wheels.size() < 4:
 			print("FAIL ", id, " wheels=", wheels.size()); failures += 1
