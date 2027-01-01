@@ -40,6 +40,12 @@ const GLB23_PATHS := {
 	"tiggo8": "res://assets/models/cars23/chery-tiggo-8-pro.fbx",
 }
 
+## Angles for the automatic mesh LODs (same as the engine mesh importer).
+## The full detail mesh is always kept and used up close; only distant cars
+## switch to a lighter level.
+const LOD_MERGE_ANGLE := 60.0
+const LOD_SPLIT_ANGLE := 25.0
+
 static var _cache: Dictionary = {}
 
 
@@ -108,20 +114,27 @@ static func _collect_surfaces(node: Node, xform: Transform3D, out: Array) -> voi
 		_collect_surfaces(child, next, out)
 
 
-## Merges the surfaces of each material into one ArrayMesh surface.
+## Merges the surfaces of each material into one surface and adds automatic
+## LODs to the merged mesh.
 ## Returns [mesh_or_null, PackedStringArray of surface material keys].
 static func _merge_buckets(buckets: Dictionary, materials: Dictionary) -> Array:
 	var keys := PackedStringArray()
-	var merged: ArrayMesh = null
+	var importer := ImporterMesh.new()
 	for key in buckets:
 		var tool := SurfaceTool.new()
 		tool.begin(Mesh.PRIMITIVE_TRIANGLES)
 		for item in buckets[key]:
 			tool.append_from(item[0] as Mesh, int(item[1]), item[2] as Transform3D)
-		if merged == null:
-			merged = ArrayMesh.new()
-		merged = tool.commit(merged)
-		var surface_index := merged.get_surface_count() - 1
-		merged.surface_set_material(surface_index, materials[key] as Material)
+		var flat := tool.commit()
+		if flat == null or flat.get_surface_count() == 0:
+			continue
+		# The arrays are copied as they are, so every triangle and every
+		# vertex of the original model stays in the merged mesh.
+		importer.add_surface(Mesh.PRIMITIVE_TRIANGLES,
+				flat.surface_get_arrays(0), [], {}, materials[key] as Material,
+				String(key), flat.surface_get_format(0))
 		keys.append(String(key))
-	return [merged, keys]
+	if keys.is_empty():
+		return [null, keys]
+	importer.generate_lods(LOD_MERGE_ANGLE, LOD_SPLIT_ANGLE, [])
+	return [importer.get_mesh(), keys]

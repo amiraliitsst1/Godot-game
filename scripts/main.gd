@@ -48,6 +48,9 @@ var _weather := 0
 ## Dry look of the road material, remembered once (it survives scene reloads).
 static var _dry_color := Color(0, 0, 0, 0)
 static var _dry_roughness := 1.0
+## Traffic cars waiting to be built and cached, one per frame, so a new car
+## type does not hitch the road when it first appears.
+var _prewarm_queue: Array[String] = []
 
 
 func _ready() -> void:
@@ -132,6 +135,9 @@ func _ready() -> void:
 	add_child(_main_menu)
 	_main_menu.play_requested.connect(_open_direction_menu)
 	_main_menu.garage_requested.connect(_open_garage)
+	# Build and cache every traffic car mesh during the menu, so a new car type
+	# never causes a hitch when it first appears on the road.
+	_prewarm_queue.assign(TrafficCar.MODEL_IDS)
 	_main_menu.settings_requested.connect(_settings.open)
 	_garage = Garage.new()
 	_garage.name = "Garage"
@@ -150,6 +156,12 @@ func _ready() -> void:
 		_on_direction_selected(mode, _restart_weather)
 	else:
 		_open_main_menu()
+
+
+func _process(_delta: float) -> void:
+	if _prewarm_queue.is_empty():
+		return
+	TrafficModelCache.get_cache(_prewarm_queue.pop_front())
 
 
 func _open_main_menu() -> void:

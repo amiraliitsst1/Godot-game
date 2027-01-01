@@ -160,8 +160,16 @@ var _night_lamps: Array[MeshInstance3D] = []
 ## Set by the weather: head and tail lamps lit at sunset, night and rain.
 static var night_lights := false
 var _blink := 0.0
+## Last lamp states, so the nodes are only touched when they change.
+var _lamps_side := 0.0
+var _lamps_all := false
+var _night_shown := false
 
 static var _lamp_mesh: BoxMesh = null
+## One shared mesh and two shared materials for the night lamps of every car.
+static var _night_mesh: BoxMesh = null
+static var _night_head_mat: StandardMaterial3D = null
+static var _night_tail_mat: StandardMaterial3D = null
 
 
 ## Shows the chosen imported model with the chosen paint colour.
@@ -432,17 +440,16 @@ func drive(delta: float, wanted_accel: float) -> void:
 
 
 ## Head lamps (warm white, front -Z) and tail lamps (red) for the night.
+## All cars share one mesh and the two materials.
 func _place_night_lamps() -> void:
+	if _night_mesh == null:
+		_night_mesh = BoxMesh.new()
+		_night_mesh.size = Vector3(0.30, 0.11, 0.04)
+		_night_head_mat = _night_material(Color(1.0, 0.94, 0.78))
+		_night_tail_mat = _night_material(Color(1.0, 0.10, 0.08))
 	while _night_lamps.size() < 4:
 		var lamp := MeshInstance3D.new()
-		var mesh := BoxMesh.new()
-		mesh.size = Vector3(0.30, 0.11, 0.04)
-		var material := StandardMaterial3D.new()
-		material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-		material.emission_enabled = true
-		material.emission_energy_multiplier = 2.4
-		mesh.material = material
-		lamp.mesh = mesh
+		lamp.mesh = _night_mesh
 		lamp.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		lamp.visibility_range_end = 220.0
 		add_child(lamp)
@@ -459,16 +466,26 @@ func _place_night_lamps() -> void:
 			var measured: Vector3 = table[row]
 			lamp.position = Vector3(side * absf(measured.x), measured.y,
 					-measured.z + (-0.02 if front else 0.02))
-		var color := Color(1.0, 0.94, 0.78) if front else Color(1.0, 0.10, 0.08)
-		var material := (lamp.mesh as BoxMesh).material as StandardMaterial3D
-		material.albedo_color = color
-		material.emission = color
+		lamp.material_override = _night_head_mat if front else _night_tail_mat
 		lamp.visible = night_lights
+	_night_shown = night_lights
+
+
+static func _night_material(color: Color) -> StandardMaterial3D:
+	var material := StandardMaterial3D.new()
+	material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	material.emission_enabled = true
+	material.emission_energy_multiplier = 2.4
+	material.albedo_color = color
+	material.emission = color
+	return material
 
 
 func _update_lamps(delta: float) -> void:
-	for lamp in _night_lamps:
-		lamp.visible = night_lights
+	if night_lights != _night_shown:
+		_night_shown = night_lights
+		for lamp in _night_lamps:
+			lamp.visible = _night_shown
 	var hazard := stun_time > 0.0
 	var side := 0.0
 	# World +X is the car's right side when it drives toward -Z.
@@ -485,6 +502,10 @@ func _update_lamps(delta: float) -> void:
 
 
 func _set_lamps(side: float, all: bool) -> void:
+	if side == _lamps_side and all == _lamps_all:
+		return
+	_lamps_side = side
+	_lamps_all = all
 	for i in _lamps.size():
 		var lamp_side := -1.0 if i % 2 == 0 else 1.0
 		_lamps[i].visible = all or lamp_side == side

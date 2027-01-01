@@ -394,10 +394,12 @@ static func is_body_paint(material_name: String) -> bool:
 ## other detail of the model are preserved.
 static func paint(model: Node, id: String,
 		preview_color := Color(-1.0, -1.0, -1.0), preview_finish := -1) -> void:
-	var color := paint_color(id) if preview_color.r < 0.0 else preview_color
+	var live := preview_color.r >= 0.0
+	var color := paint_color(id) if not live else preview_color
 	var finish := paint_finish(id) if preview_finish < 0 else \
 			clampi(preview_finish, 0, PAINT_FINISHES.size() - 1)
 	var params: Array = PAINT_FINISHES[finish]
+	var cache_prefix := "%s|%s|%d|" % [id, color.to_html(false), finish]
 	var made := {}
 	for node in model.find_children("*", "MeshInstance3D", true, false):
 		var mesh_instance := node as MeshInstance3D
@@ -409,18 +411,25 @@ static func paint(model: Node, id: String,
 				continue
 			var key := String(active.resource_name)
 			if not made.has(key):
-				var body := active.duplicate() as StandardMaterial3D
-				body.albedo_color = Color(color.r, color.g, color.b, active.albedo_color.a)
-				body.metallic = float(params[1])
-				body.roughness = float(params[2])
-				body.metallic_specular = 0.55
-				body.clearcoat_enabled = float(params[3]) > 0.0
-				body.clearcoat = float(params[3])
-				body.clearcoat_roughness = 0.04
-				# Converted shells have some flipped faces; never cull paint.
-				body.cull_mode = BaseMaterial3D.CULL_DISABLED
-				body.resource_name = key
-				made[key] = body
+				# Saved paint uses one shared copy per car, colour, finish
+				# and surface; a live slider preview builds a fresh copy.
+				if not live and _paint_materials.has(cache_prefix + key):
+					made[key] = _paint_materials[cache_prefix + key]
+				else:
+					var body := active.duplicate() as StandardMaterial3D
+					body.albedo_color = Color(color.r, color.g, color.b, active.albedo_color.a)
+					body.metallic = float(params[1])
+					body.roughness = float(params[2])
+					body.metallic_specular = 0.55
+					body.clearcoat_enabled = float(params[3]) > 0.0
+					body.clearcoat = float(params[3])
+					body.clearcoat_roughness = 0.04
+					# Converted shells have some flipped faces; never cull paint.
+					body.cull_mode = BaseMaterial3D.CULL_DISABLED
+					body.resource_name = key
+					if not live:
+						_paint_materials[cache_prefix + key] = body
+					made[key] = body
 			mesh_instance.set_surface_override_material(surface, made[key])
 
 
@@ -466,26 +475,146 @@ static func paint_rims(model: Node, id: String, preview := -1) -> void:
 
 
 ## A new instance of the car model with its paint. Front points to +Z.
+## The base model is built once per car; every later copy duplicates it, so
+## the FBX is not parsed and its textures are not decoded again.
 static func build_model(id: String) -> Node3D:
-	var car := get_car(id)
-	var model := EmbeddedAssets.load_model(String(car["path"]))
-	if model == null:
+	var template := _base_template(id)
+	if template == null:
 		return null
-	# The converted FBXs face -Z; the game models face +Z.
-	var wrapper := Node3D.new()
-	wrapper.name = "Car23_" + String(car["id"])
-	wrapper.rotation.y = PI
-	wrapper.add_child(model)
-	add_real_tyres(wrapper, String(car["id"]))
-	paint(wrapper, String(car["id"]))
-	paint_rims(wrapper, String(car["id"]))
-	# Correct off-state lamp colours (red tail, amber indicators,
-	# clear head/reverse) over the original lens textures.
-	CarLightsScript.apply_lens_colors(wrapper, String(car["id"]))
+	var wrapper := template.duplicate() as Node3D
+	paint(wrapper, id)
+	paint_rims(wrapper, id)
 	# The saved exhaust: the sport muffler model, or factory (nothing added).
-	SportExhaust.apply(wrapper, String(car["id"]),
-			exhaust_index(String(car["id"])))
+	SportExhaust.apply(wrapper, id, exhaust_index(id))
 	return wrapper
+
+
+## Base model of one car (original white paint, no exhaust), built once:
+## the embedded FBX, the real tyres at factory size, the lamp colours and
+## the lamp scan. Everything in it is shared by the copies.
+static func _base_template(id: String) -> Node3D:
+	id = resolve_id(id)
+	if _templates.has(id):
+		return _templates[id] as Node3D
+	var car := get_car(id)
+	var source := String(car["path"])
+	# The finished base model is kept on disk (user://car_cache) after the
+	# first build, so later launches load it in milliseconds instead of
+	# parsing the FBX and compressing its textures again.
+	var cache_path := _template_cache_path(id, source)
+	var wrapper := _load_template_cache(cache_path)
+	if wrapper == null:
+		var model := EmbeddedAssets.load_model(source)
+		if model == null:
+			return null
+		# The converted FBXs face -Z; the game models face +Z.
+		wrapper = Node3D.new()
+		wrapper.name = "Car23_" + id
+		wrapper.rotation.y = PI
+		wrapper.add_child(model)
+		add_real_tyres(wrapper, id)
+		# Correct off-state lamp colours (red tail, amber indicators,
+		# clear head/reverse) over the original lens textures.
+		CarLightsScript.apply_lens_colors(wrapper, id)
+		_save_template_cache(wrapper, cache_path)
+	_templates[id] = wrapper
+	return wrapper
+
+
+## Bump when the base model build changes, so old cache files are ignored.
+const TEMPLATE_CACHE_VERSION := 1
+
+
+## Cache file for one car: version, renderer texture format (ETC2 on
+## phones and web, S3TC on desktop) and the size of the source model parts
+## are in the name, so a changed model never loads a stale cache.
+static func _template_cache_path(id: String, source_path: String) -> String:
+	var gfx := "etc2" if OS.has_feature("mobile") or OS.has_feature("web") else "s3tc"
+	var stamp := "%d|%s|%s|%s" % [TEMPLATE_CACHE_VERSION, gfx, source_path, _source_stamp(source_path)]
+	return "user://car_cache/%s_%s.res" % [id, stamp.md5_text().substr(0, 16)]
+
+
+static func _source_stamp(source_path: String) -> String:
+	var stamp := ""
+	for base: String in [source_path, "res://assets/models/parts/real_tyre.fbx"]:
+		var single: String = base + ".txt"
+		if FileAccess.file_exists(single):
+			stamp += _file_stamp(single)
+			continue
+		var part := 1
+		while FileAccess.file_exists("%s.txt.%d" % [base, part]):
+			stamp += _file_stamp("%s.txt.%d" % [base, part])
+			part += 1
+	return stamp
+
+
+static func _file_stamp(path: String) -> String:
+	var file := FileAccess.open(path, FileAccess.READ)
+	var length: int = file.get_length() if file != null else 0
+	return "%d:%d;" % [length, FileAccess.get_modified_time(path)]
+
+
+static func _load_template_cache(path: String) -> Node3D:
+	if not FileAccess.file_exists(path):
+		return null
+	# Ignore the resource cache, so the PackedScene wrapper is not kept.
+	var packed := ResourceLoader.load(path, "", ResourceLoader.CACHE_MODE_IGNORE) as PackedScene
+	var scene := packed.instantiate() as Node3D if packed != null else null
+	if scene == null or scene.find_children("*", "MeshInstance3D", true, false).is_empty():
+		if scene != null:
+			scene.free()
+		DirAccess.remove_absolute(path)
+		return null
+	scene.scene_file_path = ""
+	_clear_owners(scene)
+	# The saved copy carries its own tyre mesh and PBR maps; point the tyres
+	# back at the one shared template, like a newly built car.
+	_share_tyres(scene)
+	return scene
+
+
+static func _share_tyres(scene: Node3D) -> void:
+	var template := _real_tyre_template()
+	if template == null:
+		return
+	var shared: Mesh = null
+	for node in template.find_children("*", "MeshInstance3D", true, false):
+		shared = (node as MeshInstance3D).mesh
+		break
+	if shared == null:
+		return
+	for node in scene.find_children("RealTyre", "MeshInstance3D", true, false):
+		var tyre := node as MeshInstance3D
+		tyre.mesh = shared
+		tyre.material_override = _real_tyre_material()
+
+
+static func _save_template_cache(template: Node3D, path: String) -> void:
+	DirAccess.make_dir_recursive_absolute(path.get_base_dir())
+	# PackedScene only stores nodes owned by the scene root.
+	_set_owners(template, template)
+	var packed := PackedScene.new()
+	var err := packed.pack(template)
+	_clear_owners(template)
+	if err == OK:
+		err = ResourceSaver.save(packed, path)
+	if err != OK:
+		push_warning("CarCatalog: could not save the model cache of %s" % path.get_file())
+
+
+static func _set_owners(node: Node, root: Node) -> void:
+	for child in node.get_children():
+		child.owner = root
+		_set_owners(child, root)
+
+
+## Nodes restored from a PackedScene keep their scene link; clear it together
+## with the owner, or duplicate() would instantiate every child a second time.
+static func _clear_owners(node: Node) -> void:
+	for child in node.get_children():
+		child.owner = null
+		child.scene_file_path = ""
+		_clear_owners(child)
 
 
 ## Real tyres for every car: one tyre from Amirali's pile-of-tires model
@@ -500,6 +629,9 @@ static func build_model(id: String) -> Node3D:
 ## the same fitting through add_real_tyres.
 static var _tyre_material: StandardMaterial3D
 static var _tyre_template: Node3D
+## Built base models and shared paint materials (see build_model, paint).
+static var _templates: Dictionary = {}
+static var _paint_materials: Dictionary = {}
 
 
 ## Real dimensions of a car's factory tyre in metres:
@@ -521,18 +653,18 @@ static func _real_tyre_material() -> StandardMaterial3D:
 	# The source maps are very dark; lift them so the tread reads in game.
 	_tyre_material.albedo_color = Color(1.7, 1.7, 1.7)
 	_tyre_material.albedo_texture = EmbeddedAssets.load_texture(
-			"res://assets/textures/tyre/real_tyre_albedo.png")
+			"res://assets/textures/tyre/real_tyre_albedo.png", true)
 	_tyre_material.normal_enabled = true
 	_tyre_material.normal_scale = 1.5
 	_tyre_material.normal_texture = EmbeddedAssets.load_texture(
-			"res://assets/textures/tyre/real_tyre_normal.png")
+			"res://assets/textures/tyre/real_tyre_normal.png", true)
 	_tyre_material.roughness = 1.0
 	_tyre_material.roughness_texture = EmbeddedAssets.load_texture(
-			"res://assets/textures/tyre/real_tyre_roughness.png")
+			"res://assets/textures/tyre/real_tyre_roughness.png", true)
 	_tyre_material.ao_enabled = true
 	_tyre_material.ao_light_affect = 0.35
 	_tyre_material.ao_texture = EmbeddedAssets.load_texture(
-			"res://assets/textures/tyre/real_tyre_ao.png")
+			"res://assets/textures/tyre/real_tyre_ao.png", true)
 	_tyre_material.metallic = 0.0
 	_tyre_material.cull_mode = BaseMaterial3D.CULL_DISABLED
 	return _tyre_material
