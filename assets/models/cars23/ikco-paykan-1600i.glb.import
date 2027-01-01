@@ -3,7 +3,7 @@
 importer="scene"
 importer_version=1
 type="PackedScene"
-uid="uid://cnij40kupt5ot"
+uid="uid://bhc24o8cmlr7i"
 path="res://.godot/imported/ikco-paykan-1600i.glb-5d7d7d85f4045e0cb391ce9bc8cddde7.scn"
 
 [deps]
@@ -41,5 +41,5 @@ materials/extract_format=0
 materials/extract_path=""
 _subresources={}
 gltf/naming_version=2
-gltf/embedded_image_handling=2
+gltf/embedded_image_handling=1
 gltf/texture_map_mode=1
