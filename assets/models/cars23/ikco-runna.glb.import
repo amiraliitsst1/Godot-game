@@ -3,7 +3,7 @@
 importer="scene"
 importer_version=1
 type="PackedScene"
-uid="uid://tpq11vdt4vxf"
+uid="uid://0gynokb6s1m5"
 path="res://.godot/imported/ikco-runna.glb-cf8b12a6eb261aed84e52252e13c96e6.scn"
 
 [deps]
@@ -41,5 +41,5 @@ materials/extract_format=0
 materials/extract_path=""
 _subresources={}
 gltf/naming_version=2
-gltf/embedded_image_handling=2
+gltf/embedded_image_handling=1
 gltf/texture_map_mode=1
