@@ -100,3 +100,11 @@
   `scripts/car/traffic_materials.gd`
 - ایمپورت مدل‌های ترافیک: `scripts/car/traffic_import.gd`
 - آرشیوهای منبع اصلی در ریشهٔ پروژه: `irancar.zip` و `dena-3.zip`
+
+### پژو ۲۰۶ XS اروپایی سه‌در (جایگزین‌شده در ۲۰۲۷-۰۱-۰۱)
+- مدل: `assets/models/cars23/peugeot-206-xs.fbx` (+ `.import` و
+  `peugeot-206-xs.fbx.txt.1/.2` و تکسچرهای `peugeot-206-xs_*.png`)
+- این مدل سه‌در اروپایی بود و نوشتهٔ XS داشت؛ امیرعلی مدل پنج‌در ایرانی
+  (`assets/models/cars23/peugeot-206.fbx`) را جای آن گذاشت. فایل‌های مدل
+  قبلی حذف نشده‌اند و همین‌جا آرشیو می‌مانند؛ دیگر در گاراژ و ترافیک
+  استفاده نمی‌شود.
