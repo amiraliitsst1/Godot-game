@@ -3,7 +3,7 @@
 importer="scene"
 importer_version=1
 type="PackedScene"
-uid="uid://u4fbhgca5eqr"
+uid="uid://bs7ffofivn3is"
 path="res://.godot/imported/saipa-tiba.glb-9ed19bb79383036d5875b15bd46ff8a7.scn"
 
 [deps]
@@ -41,5 +41,5 @@ materials/extract_format=0
 materials/extract_path=""
 _subresources={}
 gltf/naming_version=2
-gltf/embedded_image_handling=2
+gltf/embedded_image_handling=1
 gltf/texture_map_mode=1
