@@ -3,7 +3,7 @@
 importer="scene"
 importer_version=1
 type="PackedScene"
-uid="uid://bypy1th7ga6xi"
+uid="uid://dy4yu5a1fn3xh"
 path="res://.godot/imported/peugeot-207.glb-53c8e33f15a51f42888ea55a199573b2.scn"
 
 [deps]
@@ -41,5 +41,5 @@ materials/extract_format=0
 materials/extract_path=""
 _subresources={}
 gltf/naming_version=2
-gltf/embedded_image_handling=2
+gltf/embedded_image_handling=1
 gltf/texture_map_mode=1
