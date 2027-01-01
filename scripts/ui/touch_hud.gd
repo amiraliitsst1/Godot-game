@@ -10,6 +10,7 @@ signal horn_changed(on: bool)
 signal indicator_pressed(side: int)
 signal hazards_pressed
 signal lights_pressed
+signal camera_pressed
 signal gear_shift(direction: int)
 
 const MARGIN_SIDE := 28.0
@@ -123,6 +124,8 @@ func _build_car_buttons() -> void:
 	_car_buttons["hazards"].pressed.connect(func() -> void: hazards_pressed.emit())
 	_car_buttons["lights"] = _car_button("Lights", "💡 چراغ‌ها", Color(0.45, 0.80, 1.0))
 	_car_buttons["lights"].pressed.connect(func() -> void: lights_pressed.emit())
+	_car_buttons["camera"] = _car_button("Camera", "📷 دوربین", Color(0.75, 0.55, 1.0))
+	_car_buttons["camera"].pressed.connect(func() -> void: camera_pressed.emit())
 	_car_buttons["gear_up"] = _car_button("GearUp", "دنده ▲", Color(0.35, 0.90, 0.55))
 	_car_buttons["gear_up"].pressed.connect(func() -> void: gear_shift.emit(1))
 	_car_buttons["gear_down"] = _car_button("GearDown", "دنده ▼", Color(0.35, 0.90, 0.55))
@@ -178,6 +181,7 @@ func _layout_car_buttons(screen: Vector2, safe: Vector4, steer: Vector2, gas: Ve
 	# Hazards and lights on the left edge, clear of the score panel.
 	_car_buttons["hazards"].position = Vector2(left, 196.0 + safe.y)
 	_car_buttons["lights"].position = Vector2(left, 196.0 + safe.y + size.y + 12.0)
+	_car_buttons["camera"].position = Vector2(left, 196.0 + safe.y + (size.y + 12.0) * 2.0)
 	# Horn above the brake, gears stacked above the accelerator.
 	_car_buttons["horn"].position = Vector2(right - gas.x - PEDAL_GAP - 150.0, bottom - 176.0 - size.y - 14.0)
 	_car_buttons["gear_up"].position = Vector2(right - size.x, bottom - gas.y - size.y * 2.0 - 26.0)
@@ -187,13 +191,14 @@ func _layout_car_buttons(screen: Vector2, safe: Vector4, steer: Vector2, gas: Ve
 
 
 ## Lights up the buttons that are switched on.
-func set_car_button_states(indicator_side: int, hazards: bool, lights: bool) -> void:
+func set_car_button_states(indicator_side: int, hazards: bool, lights: bool, cockpit: bool = false) -> void:
 	if _car_buttons.is_empty():
 		return
 	_set_active(_car_buttons["left"], indicator_side < 0 or hazards)
 	_set_active(_car_buttons["right"], indicator_side > 0 or hazards)
 	_set_active(_car_buttons["hazards"], hazards)
 	_set_active(_car_buttons["lights"], lights)
+	_set_active(_car_buttons["camera"], cockpit)
 
 
 func _set_active(button: Button, active: bool) -> void:

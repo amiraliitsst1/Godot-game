@@ -27,7 +27,7 @@ var _missions_screen: MissionsScreen
 var _graphics: GraphicsDirector
 var _audio: GameAudio
 var _roadside: IranRoadside
-@onready var _camera: Camera3D = $ChaseCamera
+@onready var _camera: ChaseCamera = $ChaseCamera
 ## Car that was loaded into the scene.
 var _loaded_car := ""
 var _loaded_setup := ""
@@ -114,6 +114,9 @@ func _ready() -> void:
 		_refresh_car_buttons())
 	_hud.lights_pressed.connect(func() -> void:
 		_graphics.set_headlights(_player.toggle_lights())
+		_refresh_car_buttons())
+	_hud.camera_pressed.connect(func() -> void:
+		_camera.toggle_cockpit()
 		_refresh_car_buttons())
 	_hud.gear_shift.connect(func(direction: int) -> void: _player.shift_gear(direction))
 	if _performance_overlay_enabled():
@@ -421,7 +424,8 @@ func _on_direction_selected(mode: int, weather: int = GraphicsDirector.DAY) -> v
 
 
 func _refresh_car_buttons() -> void:
-	_hud.set_car_button_states(_player.indicator_side, _player.hazards_on, _player.lights_on)
+	_hud.set_car_button_states(_player.indicator_side, _player.hazards_on,
+			_player.lights_on, _camera.is_cockpit())
 
 
 func _apply_gearbox() -> void:

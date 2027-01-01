@@ -89,6 +89,9 @@ static func can_pay(price: int) -> bool:
 
 
 static func owns_car(id: String) -> bool:
+	# Archived old cars are never owned or selectable any more.
+	if not CarCatalog.has_car(id):
+		return false
 	return is_developer() or id == CarCatalog.STARTER_ID or car_price(id) == 0 or bool(get_value("cars", id, false))
 
 

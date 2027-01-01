@@ -12,35 +12,39 @@ extends Node3D
 ## material group and the merged mesh is shared by all cars of that model.
 ## Only the surface materials (paint) differ per car.
 ##
-## The Zamyad pickup is always an aggressive driver with extra-short gaps,
+## The Arisun pickup is always an aggressive driver with extra-short gaps,
 ## quick lane changes and late braking.
 
-## Iranian traffic models: Pride 132, Peugeot 206, Peugeot 405, Samand (L90),
-## Saipa Nasim, Zamyad pickup, Dena and Nissan Blue.
-const MODEL_IDS: Array[String] = ["132", "206h", "405slx", "L90", "saipa nasim", "zamyad",
-		"dena", "nissan", "t_samand", "t_tara", "t_shahin", "t_quik", "t_tiba", "t_saba"]
-## Converted GLB traffic models already face -Z; FBX models face +Z.
-const GLB23_IDS: Array[String] = ["t_samand", "t_tara", "t_shahin", "t_quik", "t_tiba", "t_saba"]
+## Iranian traffic models: only the new GLB cars of the garage catalog
+## (the old FBX models are archived, see archive/old-cars/README.md).
+## Ids are the CarCatalog ids.
+const MODEL_IDS: Array[String] = ["paykan", "pride-saba", "pride132-new",
+		"tiba", "arisun", "quik-r", "samand-lx", "405glx", "tondar90",
+		"pars-tu5", "206xs", "shahin", "tara", "dena-plus-new"]
+## Converted GLB traffic models already face -Z.
+const GLB23_IDS: Array[String] = ["paykan", "pride-saba", "pride132-new",
+		"tiba", "arisun", "quik-r", "samand-lx", "405glx", "tondar90",
+		"pars-tu5", "206xs", "shahin", "tara", "dena-plus-new"]
 
-## Size (half extents in metres) and mass (kg) of each model.
-## Measured from the imported mesh bounds of each FBX (the Paykan and the
-## Nissan use the dimensions of the real cars).
+## Size (half extents in metres) and mass (kg) of each model, matching the
+## half sizes of the garage catalog.
 const MODEL_SPECS := {
-	"132": {"half_width": 0.81, "half_length": 1.91, "mass": 1050.0},
-	"206h": {"half_width": 0.84, "half_length": 1.88, "mass": 1100.0},
-	"405slx": {"half_width": 0.87, "half_length": 2.2, "mass": 1150.0},
-	"L90": {"half_width": 0.88, "half_length": 2.07, "mass": 1250.0},
-	"saipa nasim": {"half_width": 0.81, "half_length": 1.76, "mass": 950.0},
-	"zamyad": {"half_width": 0.88, "half_length": 2.3, "mass": 1650.0},
-	"dena": {"half_width": 0.9, "half_length": 2.18, "mass": 1300.0},
-	"nissan": {"half_width": 0.88, "half_length": 2.3, "mass": 1650.0},
+	"paykan": {"half_width": 0.82, "half_length": 2.11, "mass": 950.0},
+	"pride-saba": {"half_width": 0.82, "half_length": 2.09, "mass": 900.0},
+	"pride132-new": {"half_width": 0.82, "half_length": 2.09, "mass": 900.0},
+	"tiba": {"half_width": 0.82, "half_length": 2.03, "mass": 1000.0},
+	"arisun": {"half_width": 0.88, "half_length": 2.20, "mass": 1400.0},
+	"quik-r": {"half_width": 0.86, "half_length": 1.97, "mass": 1050.0},
+	"samand-lx": {"half_width": 0.88, "half_length": 2.23, "mass": 1200.0},
+	"405glx": {"half_width": 0.87, "half_length": 2.18, "mass": 1150.0},
+	"tondar90": {"half_width": 0.87, "half_length": 2.10, "mass": 1100.0},
+	"pars-tu5": {"half_width": 0.88, "half_length": 2.22, "mass": 1200.0},
+	"206xs": {"half_width": 0.83, "half_length": 1.90, "mass": 1050.0},
+	"shahin": {"half_width": 0.90, "half_length": 2.20, "mass": 1250.0},
+	"tara": {"half_width": 0.90, "half_length": 2.24, "mass": 1250.0},
+	"dena-plus-new": {"half_width": 0.90, "half_length": 2.25, "mass": 1300.0},
+	# Dormant police model (police are removed; kept so police_chase compiles).
 	"police": {"half_width": 0.87, "half_length": 2.23, "mass": 1250.0},
-	"t_samand": {"half_width": 0.88, "half_length": 2.23, "mass": 1200.0},
-	"t_tara": {"half_width": 0.90, "half_length": 2.24, "mass": 1250.0},
-	"t_shahin": {"half_width": 0.90, "half_length": 2.20, "mass": 1250.0},
-	"t_quik": {"half_width": 0.86, "half_length": 1.97, "mass": 1050.0},
-	"t_tiba": {"half_width": 0.82, "half_length": 2.03, "mass": 1000.0},
-	"t_saba": {"half_width": 0.82, "half_length": 2.09, "mass": 950.0},
 }
 
 enum Driver { CALM, NORMAL, AGGRESSIVE }
@@ -63,14 +67,14 @@ const PROFILES: Array[Dictionary] = [
 ]
 
 ## The aggressive pickup and the extra tuning on top of the aggressive profile.
-const AGGRESSIVE_MODEL := "zamyad"
-const ZAMYAD_HEADWAY_SCALE := 0.6
-const ZAMYAD_GAP_SCALE := 0.65
-const ZAMYAD_ACCEL_SCALE := 1.25
-const ZAMYAD_THRESHOLD_SCALE := 0.35
-const ZAMYAD_POLITENESS_SCALE := 0.4
-const ZAMYAD_SIGNAL_SCALE := 0.55
-const ZAMYAD_CHANGE_TIME_SCALE := 0.75
+const AGGRESSIVE_MODEL := "arisun"
+const PICKUP_HEADWAY_SCALE := 0.6
+const PICKUP_GAP_SCALE := 0.65
+const PICKUP_ACCEL_SCALE := 1.25
+const PICKUP_THRESHOLD_SCALE := 0.35
+const PICKUP_POLITENESS_SCALE := 0.4
+const PICKUP_SIGNAL_SCALE := 0.55
+const PICKUP_CHANGE_TIME_SCALE := 0.75
 
 const MAX_SPEED := 45.0
 ## Hardest emergency braking (m/s^2).
@@ -184,8 +188,8 @@ func _build_model(p_model_id: String) -> void:
 	var cache := TrafficModelCache.get_cache(p_model_id)
 	_model_node = Node3D.new()
 	_model_node.name = "Model"
-	# Every traffic FBX has its front toward +Z. Turn it to face -Z, so the
-	# TrafficCar root has the same forward axis as the player car.
+	# The GLB models face -Z, the same forward axis as the player car; the
+	# dormant police FBX faces +Z and is turned around.
 	_model_node.rotation.y = 0.0 if GLB23_IDS.has(p_model_id) else PI
 	add_child(_model_node)
 	_opaque_keys = cache["opaque_keys"]
@@ -247,24 +251,24 @@ func set_cruise_from_range(min_kmh: float, max_kmh: float) -> void:
 	cruise_speed = clampf(lerpf(min_kmh, max_kmh, t) / 3.6, 8.0, MAX_SPEED)
 
 
-## Extra aggressive tuning on top of the aggressive profile: the Zamyad keeps
+## Extra aggressive tuning on top of the aggressive profile: the Arisun pickup keeps
 ## a very short gap, signals briefly and cuts in fast.
-func tune_zamyad_aggressive() -> void:
+func tune_pickup_aggressive() -> void:
 	driver = Driver.AGGRESSIVE
 	var p: Dictionary = PROFILES[Driver.AGGRESSIVE]
-	headway = float(p["headway"]) * ZAMYAD_HEADWAY_SCALE
-	min_gap = float(p["min_gap"]) * ZAMYAD_GAP_SCALE
-	max_accel = float(p["accel"]) * ZAMYAD_ACCEL_SCALE
+	headway = float(p["headway"]) * PICKUP_HEADWAY_SCALE
+	min_gap = float(p["min_gap"]) * PICKUP_GAP_SCALE
+	max_accel = float(p["accel"]) * PICKUP_ACCEL_SCALE
 	comfort_brake = float(p["brake"])
-	change_threshold = float(p["threshold"]) * ZAMYAD_THRESHOLD_SCALE
-	politeness = float(p["politeness"]) * ZAMYAD_POLITENESS_SCALE
+	change_threshold = float(p["threshold"]) * PICKUP_THRESHOLD_SCALE
+	politeness = float(p["politeness"]) * PICKUP_POLITENESS_SCALE
 	safe_brake = float(p["safe_brake"])
-	signal_time = float(p["signal_time"]) * ZAMYAD_SIGNAL_SCALE
-	change_time = float(p["change_time"]) * ZAMYAD_CHANGE_TIME_SCALE
+	signal_time = float(p["signal_time"]) * PICKUP_SIGNAL_SCALE
+	change_time = float(p["change_time"]) * PICKUP_CHANGE_TIME_SCALE
 	change_cooldown = maxf(float(p["cooldown"]) * 0.45, 1.0)
 
 
-## True for the aggressive Zamyad pickup.
+## True for the aggressive Arisun pickup.
 func is_aggressive_pickup() -> bool:
 	return model_id == AGGRESSIVE_MODEL and driver == Driver.AGGRESSIVE
 
@@ -286,10 +290,18 @@ func _place_lamps() -> void:
 		lamp.visible = false
 		add_child(lamp)
 		_lamps.append(lamp)
+	# Indicators sit in the real lamp clusters of this model (measured
+	# table in CarLights), not at generic body corners.
+	var table := CarLights.table_positions(model_id)
 	for i in 4:
 		var side := -1.0 if i % 2 == 0 else 1.0
 		var end := -1.0 if i < 2 else 1.0
-		_lamps[i].position = Vector3(side * (half_width - 0.14), 0.72, end * (half_length - 0.02))
+		var at := Vector3(side * (half_width - 0.14), 0.72, end * (half_length - 0.02))
+		var row := 2 if end < 0.0 else 3
+		if table.size() > row:
+			var measured: Vector3 = table[row]
+			at = Vector3(side * absf(measured.x), measured.y, -measured.z)
+		_lamps[i].position = at
 	_place_night_lamps()
 
 
@@ -435,12 +447,18 @@ func _place_night_lamps() -> void:
 		lamp.visibility_range_end = 220.0
 		add_child(lamp)
 		_night_lamps.append(lamp)
+	var table := CarLights.table_positions(model_id)
 	for i in 4:
 		var side := -1.0 if i % 2 == 0 else 1.0
 		var front := i < 2
 		var lamp := _night_lamps[i]
 		lamp.position = Vector3(side * (half_width - 0.27), 0.74 if front else 0.78,
 				(-half_length + 0.06) if front else (half_length - 0.06))
+		var row := 0 if front else 1
+		if table.size() > row:
+			var measured: Vector3 = table[row]
+			lamp.position = Vector3(side * absf(measured.x), measured.y,
+					-measured.z + (-0.02 if front else 0.02))
 		var color := Color(1.0, 0.94, 0.78) if front else Color(1.0, 0.10, 0.08)
 		var material := (lamp.mesh as BoxMesh).material as StandardMaterial3D
 		material.albedo_color = color

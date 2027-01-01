@@ -75,11 +75,12 @@ func _ready() -> void:
 	_rain_audio.stream = _make_rain_stream()
 	_rain_audio.volume_db = -80.0
 	add_child(_rain_audio)
-	for side in [-0.62, 0.62]:
+	# The beams start at the real head lamps of the chosen car.
+	for at in _player.headlamp_positions():
 		var lamp := SpotLight3D.new()
 		lamp.name = "Headlight"
-		lamp.position = Vector3(side, 0.72, -2.05)
-		lamp.rotation_degrees = Vector3(-4.0, 180.0, 0.0)
+		lamp.position = Vector3(at.x, maxf(at.y, 0.60), at.z - 0.05)
+		lamp.rotation_degrees = Vector3(-4.0, 0.0, 0.0)
 		lamp.light_color = Color(1.0, 0.94, 0.8)
 		lamp.light_energy = 0.0
 		lamp.spot_range = 72.0

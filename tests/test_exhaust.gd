@@ -54,9 +54,27 @@ func _test_engine_audio() -> void:
 	swapped = swapped and engine.get_limiter_player().stream \
 			== EngineAudio.exhaust_streams(1)[4]
 	_check(swapped, "set_exhaust(1) swaps all streams, layers keep playing")
-	_check(engine.get_layer_ref(0) == 890.0 and engine.get_layer_ref(1) == 4000.0
-			and engine.get_layer_ref(2) == 5400.0 and engine.get_layer_ref(3) == 6890.0,
-			"sport reference rpm 890/4000/5400/6890")
+	_check(engine.get_layer_ref(0) == 900.0 and engine.get_layer_ref(1) == 2560.0
+			and engine.get_layer_ref(2) == 5650.0 and engine.get_layer_ref(3) == 6880.0
+			and engine.get_limiter_ref() == 6885.0,
+			"sport reference rpm 900/2560/5650/6880, limiter 6885 (video cuts)")
+
+	# Each sport layer dominates at its own reference rpm (pitch ~1.0 there),
+	# the weights always sum to 1, and every sample is a real loop > 0.9 s.
+	var dominant_ok := true
+	var lengths_ok := true
+	for i in 4:
+		engine._rpm = engine.get_layer_ref(i)
+		var weights := engine.get_layer_weights()
+		var total := 0.0
+		for w in weights:
+			total += w
+		dominant_ok = dominant_ok and weights.find(weights.max()) == i \
+				and absf(total - 1.0) < 0.001
+	for stream in EngineAudio.exhaust_streams(1):
+		lengths_ok = lengths_ok and stream.get_length() > 0.9
+	_check(dominant_ok, "sport layer dominates at its reference rpm, weights sum to 1")
+	_check(lengths_ok, "sport samples are loops longer than 0.9 s")
 
 	# Same road speed, five gears: rpm (and so pitch) must differ per gear.
 	var speed := 16.0
@@ -81,9 +99,14 @@ func _test_engine_audio() -> void:
 		distinct = distinct and pitches[i] < pitches[i - 1]
 	_check(distinct, "pitch differs (falls) per gear at same speed")
 
-	engine._rpm = 4000.0
+	engine._rpm = 2560.0
 	engine._update_pitch()
 	_check(absf(players[1].pitch_scale - 1.0) < 0.001, "sport mid pitch 1.0 at its ref rpm")
+	engine._rpm = EngineAudio.LIMITER_RPM
+	engine._update_pitch()
+	_check(absf(engine.get_limiter_player().pitch_scale
+			- EngineAudio.LIMITER_RPM / 6885.0) < 0.001,
+			"sport limiter pitch matches the video cut at the cutoff")
 	engine.set_exhaust(0)
 	_check(players[1].stream == EngineAudio.STREAM_MID
 			and engine.get_layer_ref(1) == EngineAudio.REF_MID, "back to factory")

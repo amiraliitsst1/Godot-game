@@ -1,7 +1,11 @@
 class_name ChaseCamera
 extends Camera3D
-## Third-person camera: sits close behind the Dena Plus and slightly above
+## Third-person camera: sits close behind the car and slightly above
 ## its roof, follows its heading smoothly and widens the view at speed.
+## The camera button switches to the cockpit view: the driver's eye of
+## the chosen car (see CarLights), looking over its own dashboard,
+## steering wheel and console. Dragging looks around the cabin and the
+## view eases back to the road after a few seconds.
 ##
 ## A finger drag on the free screen area orbits the camera freely around the
 ## car: full 360 degrees horizontally and a limited pitch up/down. The camera
@@ -80,6 +84,13 @@ var _crash_shake: float = 0.0
 var _accel_offset: float = 0.0
 var _fov_kick: float = 0.0
 var _vibration_time: float = 0.0
+var _cockpit := false
+var _near_default := 0.3
+var _look_yaw := 0.0
+var _look_pitch := 0.0
+var _look_yaw_target := 0.0
+var _look_pitch_target := 0.0
+var _look_idle := 0.0
 
 
 func _ready() -> void:
@@ -95,6 +106,7 @@ func _ready() -> void:
 	_min_pitch = maxf(deg_to_rad(min_pitch), asin(clampf((min_height - look_height) / _orbit_radius, -1.0, 1.0)))
 	_pitch = _default_pitch
 	_pitch_target = _default_pitch
+	_near_default = near
 	_apply_transform()
 	fov = base_fov
 
@@ -156,6 +168,14 @@ func _hits_button(node: Node, pos: Vector2) -> bool:
 
 func _orbit(relative: Vector2) -> void:
 	var sensitivity := GameSettings.get_camera_sensitivity()
+	if _cockpit:
+		# Dragging turns the driver's head, not the whole camera.
+		_look_yaw_target = clampf(_look_yaw_target
+				- relative.x * yaw_per_pixel * sensitivity, -1.25, 1.25)
+		_look_pitch_target = clampf(_look_pitch_target
+				- relative.y * pitch_per_pixel * sensitivity, -0.50, 0.42)
+		_look_idle = 0.0
+		return
 	_yaw_target -= relative.x * yaw_per_pixel * sensitivity
 	_pitch_target = clampf(_pitch_target - relative.y * pitch_per_pixel * sensitivity,
 			_min_pitch, deg_to_rad(max_pitch))
@@ -164,6 +184,9 @@ func _orbit(relative: Vector2) -> void:
 
 func _process(delta: float) -> void:
 	if _target == null:
+		return
+	if _cockpit:
+		_process_cockpit(delta)
 		return
 	# Smooth heading follow, based on the car's real back direction.
 	var follow := 1.0 - exp(-follow_smoothing * delta)
@@ -207,8 +230,64 @@ func _process(delta: float) -> void:
 	if _target.has_method("get_long_accel"):
 		kick_target = clampf(float(_target.call("get_long_accel")) / 8.0, 0.0, 1.0) * 3.5
 	_fov_kick = lerpf(_fov_kick, kick_target, 1.0 - exp(-4.0 * delta))
-	var target_fov := base_fov + speed_fov * ratio + _fov_kick
+	var target_fov := (72.0 if _cockpit else base_fov) + speed_fov * ratio + _fov_kick
 	fov = lerpf(fov, target_fov, 1.0 - exp(-fov_smoothing * delta))
+	_apply_speed_vibration(speed, delta)
+
+
+## Switches between the chase view and the driver's seat.
+func toggle_cockpit() -> bool:
+	set_cockpit(not _cockpit)
+	return _cockpit
+
+
+func set_cockpit(on: bool) -> void:
+	_cockpit = on
+	_look_yaw = 0.0
+	_look_pitch = 0.0
+	_look_yaw_target = 0.0
+	_look_pitch_target = 0.0
+	# The dashboard is half a metre away; the chase near plane would
+	# cut the steering wheel in half.
+	near = 0.04 if on else _near_default
+	if not on and _target != null:
+		_cam_yaw = _target_heading()
+		_yaw_offset = 0.0
+		_yaw_target = 0.0
+		_pitch = _default_pitch
+		_pitch_target = _default_pitch
+
+
+func is_cockpit() -> bool:
+	return _cockpit
+
+
+func _process_cockpit(delta: float) -> void:
+	if not _dragging:
+		_look_idle += delta
+		if _look_idle > 4.0:
+			_look_yaw_target = move_toward(_look_yaw_target, 0.0, delta * 0.8)
+			_look_pitch_target = move_toward(_look_pitch_target, 0.0, delta * 0.5)
+	var weight := 1.0 - exp(-14.0 * delta)
+	_look_yaw = lerpf(_look_yaw, _look_yaw_target, weight)
+	_look_pitch = lerpf(_look_pitch, _look_pitch_target, weight)
+	var eye := _target.global_transform * Vector3(-0.36, 1.18, 0.05)
+	if _target.has_method("get_driver_eye_global"):
+		eye = _target.call("get_driver_eye_global")
+	global_position = eye
+	# Look along the car, a touch down over the dashboard. The heading
+	# comes from the car itself, so the cabin never lags behind a turn.
+	var heading := Basis(Vector3.UP, _target_heading())
+	global_basis = heading * Basis.from_euler(
+			Vector3(_look_pitch - 0.055, _look_yaw, 0.0))
+	_apply_shake(delta)
+	_apply_crash_shake(delta)
+	var speed := 0.0
+	if _target.has_method("get_forward_speed"):
+		speed = absf(_target.call("get_forward_speed"))
+	var ratio := pow(clampf(speed / reference_speed, 0.0, 1.0), 0.8)
+	fov = lerpf(fov, 72.0 + speed_fov * 0.6 * ratio,
+			1.0 - exp(-fov_smoothing * delta))
 	_apply_speed_vibration(speed, delta)
 
 

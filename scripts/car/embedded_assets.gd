@@ -1,29 +1,91 @@
 extends RefCounted
-## Loads binary assets (car GLBs, garage thumbnails) that cannot be pushed
+## Loads binary assets (car FBXs, garage thumbnails) that cannot be pushed
 ## to GitHub as binaries: each one also lives next to the original as a
-## base64 "<file>.txt". When the original file is present it is loaded
-## normally; on a fresh GitHub clone only the .txt exists, so the asset is
-## decoded from it instead and the game runs complete either way.
+## base64 "<file>.txt" (split into "<file>.txt.1", ".txt.2", ... when large).
+## When the original FBX file is present it is loaded through Godot's FBX
+## importer; on a fresh GitHub clone only the .txt exists, so the FBX is
+## decoded from it and parsed at runtime with FBXDocument instead, and the
+## game runs complete either way. The model source in the project is FBX.
 
-static var _gltf_states: Dictionary = {}
+static var _fbx_bytes: Dictionary = {}
 static var _textures: Dictionary = {}
 
 
-## A fresh instance of the model at path (GLB), or null if unavailable.
+## A fresh instance of the model at path (FBX), or null if unavailable.
 static func load_model(path: String) -> Node3D:
-	if FileAccess.file_exists(path):
+	if FileAccess.file_exists(path) and ResourceLoader.exists(path):
 		var packed := load(path) as PackedScene
-		return packed.instantiate() as Node3D if packed != null else null
-	var state := _gltf_state(path)
-	if state == null:
+		if packed != null:
+			var instance := packed.instantiate() as Node3D
+			if instance != null:
+				_fix_fbx_materials(instance)
+				return instance
+		# Not imported (e.g. no .godot cache yet): parse the FBX bytes.
+		return _fbx_scene(path, FileAccess.get_file_as_bytes(path))
+	return _fbx_scene(path, _embedded_bytes(path))
+
+
+## Parses FBX bytes with FBXDocument (Godot's runtime FBX reader, the same
+## ufbx importer the editor uses) and returns a fresh scene instance.
+static func _fbx_scene(path: String, bytes: PackedByteArray) -> Node3D:
+	if bytes.is_empty():
 		return null
-	var scene := GLTFDocument.new().generate_scene(state) as Node3D
+	# Cache the decoded bytes only: generating a second scene from one
+	# FBXState returns freed nodes, so each instance parses fresh.
+	if _fbx_bytes.has(path):
+		bytes = _fbx_bytes[path]
+	else:
+		_fbx_bytes[path] = bytes
+	var doc := FBXDocument.new()
+	var state := FBXState.new()
+	if doc.append_from_buffer(bytes, "", state) != OK:
+		return null
+	var scene := doc.generate_scene(state) as Node3D
 	if scene != null:
 		_convert_importer_meshes(scene)
+		_fix_fbx_materials(scene)
 	return scene
 
 
-## Runtime GLTF generation yields ImporterMeshInstance3D nodes, which the
+## FBX materials carry no double-sided flag, transparency or metallic, so
+## restore what the models were authored with: shells are double-sided
+## (some faces are flipped), glass is transparent, the black trim stays
+## black and rims/chrome are metallic. Textures are untouched.
+static func _fix_fbx_materials(model: Node) -> void:
+	var done := {}
+	for node in model.find_children("*", "MeshInstance3D", true, false):
+		var mesh_instance := node as MeshInstance3D
+		if mesh_instance.mesh == null:
+			continue
+		for surface in mesh_instance.mesh.get_surface_count():
+			var material := mesh_instance.get_active_material(surface) \
+					as StandardMaterial3D
+			if material == null or done.has(material):
+				continue
+			done[material] = true
+			material.cull_mode = BaseMaterial3D.CULL_DISABLED
+			var mat_name := String(material.resource_name).to_lower()
+			if mat_name == "paint_white" or mat_name == "trim_black":
+				# FBX vertex colours (baked AO) would blacken the shell; interiors keep theirs.
+				material.vertex_color_use_as_albedo = false
+			if mat_name == "trim_black":
+				material.albedo_color = Color(0.02, 0.02, 0.02)
+				material.roughness = 0.55
+			elif "glass" in mat_name or mat_name in ["windows", "d_glass"]:
+				if material.albedo_texture == null:
+					# Plain tinted glass (authored alpha about 0.38).
+					material.transparency = \
+							BaseMaterial3D.TRANSPARENCY_ALPHA
+					material.albedo_color.a = 0.38
+					material.roughness = 0.15
+			elif "rim" in mat_name or "chrome" in mat_name:
+				material.metallic = 0.85
+				material.roughness = 0.35
+			elif "tire" in mat_name:
+				material.roughness = 0.95
+
+
+## Runtime generation can yield ImporterMeshInstance3D nodes, which the
 ## game (garage, wheels, paint, traffic merge) does not recognise; the
 ## editor importer converts them to MeshInstance3D, so do the same here.
 static func _convert_importer_meshes(node: Node) -> void:
@@ -66,19 +128,6 @@ static func load_texture(path: String) -> Texture2D:
 	var texture := ImageTexture.create_from_image(image)
 	_textures[path] = texture
 	return texture
-
-
-static func _gltf_state(path: String) -> GLTFState:
-	if _gltf_states.has(path):
-		return _gltf_states[path] as GLTFState
-	var bytes := _embedded_bytes(path)
-	if bytes.is_empty():
-		return null
-	var state := GLTFState.new()
-	if GLTFDocument.new().append_from_buffer(bytes, "", state) != OK:
-		return null
-	_gltf_states[path] = state
-	return state
 
 
 static func _embedded_bytes(path: String) -> PackedByteArray:

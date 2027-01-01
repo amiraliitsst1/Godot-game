@@ -11,6 +11,17 @@ const HORN_TRUCK := preload("res://assets/audio/game/horn_truck.wav")
 ## Side distance between car centres that still counts as passing close (m).
 const PASS_SIDE := 4.2
 const HORN_PAUSE := 2.5
+## Player indicator relay clicks, cut from the user's recording by
+## tools/build_indicator_sound.py and shipped as base64 text (mono 16-bit
+## PCM at 22050 Hz) like pars_sport_*.txt; decoded by indicator_streams().
+const INDICATOR_TICK_PATH := "res://assets/audio/game/indicator_tick.txt"
+const INDICATOR_TOCK_PATH := "res://assets/audio/game/indicator_tock.txt"
+const INDICATOR_MIX_RATE := 22050
+## Lamp blink timing, mirroring PlayerCar._simulate (fmod(_blink_t, 0.85)
+## < 0.45): the loud tick sounds the moment the lamp turns on, the soft
+## tock when it turns off, so the clicks never drift against the lamps.
+const BLINK_PERIOD := 0.85
+const BLINK_ON_TIME := 0.45
 
 var _player: PlayerCar
 var _traffic: TrafficManager
@@ -25,6 +36,33 @@ var _next_voice := 0
 var _ahead: Dictionary = {}
 var _horn_wait := 0.0
 var _random := RandomNumberGenerator.new()
+## Indicator relay: state -1 left, 0 off, +1 right, 2 hazards; the phase
+## inside the blink period and a tick owed on (re)activation.
+var _indicator: AudioStreamPlayer
+var _indicator_state := 0
+var _indicator_phase := 0.0
+var _indicator_pending_tick := false
+var _indicator_clicks := 0
+
+static var _indicator_streams: Array = []
+
+
+## The [tick, tock] click streams, decoded once from their base64 text.
+static func indicator_streams() -> Array:
+	if _indicator_streams.is_empty():
+		for path in [INDICATOR_TICK_PATH, INDICATOR_TOCK_PATH]:
+			var encoded := ""
+			for line in FileAccess.get_file_as_string(path).split("\n"):
+				var clean := line.strip_edges()
+				if clean != "" and not clean.begins_with("#"):
+					encoded += clean
+			var stream := AudioStreamWAV.new()
+			stream.format = AudioStreamWAV.FORMAT_16_BITS
+			stream.mix_rate = INDICATOR_MIX_RATE
+			stream.stereo = false
+			stream.data = Marshalls.base64_to_raw(encoded)
+			_indicator_streams.append(stream)
+	return _indicator_streams
 
 
 func setup(player: PlayerCar, traffic: TrafficManager) -> void:
@@ -41,6 +79,8 @@ func _ready() -> void:
 	_wind.volume_db = -80.0
 	_wind.play()
 	_horn = _player_for(_looped(HORN_CAR))
+	_indicator = _player_for(indicator_streams()[0])
+	_indicator.name = "IndicatorPlayer"
 	for i in 4:
 		_voices.append(_player_for(null))
 	apply_volumes()
@@ -59,6 +99,9 @@ func _process(delta: float) -> void:
 		return
 	_horn_wait = maxf(_horn_wait - delta, 0.0)
 	var driving := not get_tree().paused and _traffic.is_running() and _player.controls_enabled
+	# Only the player's own indicator clicks; traffic indicators are silent.
+	update_indicator(2 if _player.hazards_on else _player.indicator_side,
+			driving, delta)
 	_update_squeal(driving, delta)
 	_update_wind(driving, delta)
 	if not driving:
@@ -199,3 +242,61 @@ func set_horn(on: bool) -> void:
 		_horn.play()
 	elif not on and _horn.playing:
 		_horn.stop()
+
+
+## Indicator relay clicks for the player's car. state: -1 left, 0 off,
+## +1 right, 2 hazards. Switching on (or across, or to hazards) restarts
+## the blink in PlayerCar, so it also restarts the phase here and ticks
+## at once; the tock follows at BLINK_ON_TIME and the next tick at
+## BLINK_PERIOD, exactly when the lamps turn off and on. Switching off
+## cuts the sound immediately. While not driving (pause, menu, game
+## over) nothing sounds and the phase freezes with the lamps, so the
+## clicks resume in step; a state changed meanwhile ticks on resume.
+func update_indicator(state: int, driving: bool, delta: float) -> void:
+	if _indicator == null:
+		return
+	if state != _indicator_state:
+		_indicator_state = state
+		_indicator_phase = 0.0
+		_indicator_pending_tick = state != 0
+		if state == 0:
+			_indicator.stop()
+	if state == 0:
+		return
+	if not driving:
+		if _indicator.playing:
+			_indicator.stop()
+		return
+	if _indicator_pending_tick:
+		_indicator_pending_tick = false
+		_indicator_phase = 0.0
+		_play_indicator_click(true)
+		return
+	var left := delta
+	while left > 0.0:
+		var boundary := BLINK_ON_TIME if _indicator_phase < BLINK_ON_TIME \
+				else BLINK_PERIOD
+		var step := boundary - _indicator_phase
+		if left < step:
+			_indicator_phase += left
+			left = 0.0
+		else:
+			left -= step
+			if boundary == BLINK_ON_TIME:
+				_indicator_phase = BLINK_ON_TIME
+				_play_indicator_click(false)
+			else:
+				_indicator_phase = 0.0
+				_play_indicator_click(true)
+
+
+func _play_indicator_click(tick: bool) -> void:
+	_indicator_clicks += 1
+	var gain := AudioSettings.get_effects_gain() * 0.85
+	if gain <= 0.001:
+		_indicator.stop()
+		return
+	_indicator.stream = indicator_streams()[0 if tick else 1]
+	_indicator.volume_db = linear_to_db(gain)
+	_indicator.pitch_scale = 1.0
+	_indicator.play()

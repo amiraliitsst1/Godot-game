@@ -20,8 +20,16 @@ var _model: Node3D
 var _tab := "engine"
 var _tab_buttons: Dictionary = {}
 var _content: VBoxContainer
-## Unowned colour or rim being previewed, waiting for the second tap.
+## Unowned rim being previewed, waiting for the second tap.
 var _pending := -1
+## Paint being previewed on the model, and the saved paint it reverts to
+## when the player cancels or leaves the colour tab without confirming.
+var _paint_preview := CarCatalog.ORIGINAL_PAINT
+var _paint_preview_finish := 0
+var _paint_saved := CarCatalog.ORIGINAL_PAINT
+var _paint_saved_finish := 0
+var _rgb_sliders: Array[HSlider] = []
+var _rgb_values: Array[Label] = []
 ## Short rev played when an exhaust is tapped.
 var _preview: AudioStreamPlayer
 var _preview_tween: Tween
@@ -35,13 +43,16 @@ func _ready() -> void:
 
 	# Right-to-left: tabs on the right, details panel on the left.
 	var tabs := VBoxContainer.new()
-	tabs.layout_direction = Control.LAYOUT_DIRECTION_RTL
+	# LTR here: an RTL container mirrors its anchors and would put the tabs
+	# on the left, behind the details panel. The buttons themselves are RTL.
+	tabs.layout_direction = Control.LAYOUT_DIRECTION_LTR
 	tabs.add_theme_constant_override("separation", 7)
 	add_child(tabs)
 	tabs.set_anchors_preset(Control.PRESET_TOP_RIGHT)
 	tabs.offset_left = -230.0 - 28.0 - safe.z
 	tabs.offset_right = -28.0 - safe.z
 	tabs.offset_top = 116.0 + safe.y
+	tabs.offset_bottom = tabs.offset_top + 8.0 * 62.0 + 7.0 * 7.0
 	for entry in TABS:
 		var tab_id := String(entry[0])
 		var button := UiTheme.button("Tab_" + tab_id, String(entry[1]), "dark", Vector2(230, 62))
@@ -59,7 +70,7 @@ func _ready() -> void:
 	panel.set_anchors_preset(Control.PRESET_TOP_LEFT)
 	panel.offset_left = 28.0 + safe.x
 	panel.offset_right = panel.offset_left
-	panel.offset_top = 116.0 + safe.y
+	panel.offset_top = 104.0 + safe.y
 	panel.offset_bottom = panel.offset_top
 	_content = VBoxContainer.new()
 	_content.layout_direction = Control.LAYOUT_DIRECTION_RTL
@@ -91,13 +102,26 @@ func open(id: String, model: Node3D) -> void:
 	_id = id
 	_model = model
 	_pending = -1
+	_paint_saved = CarCatalog.paint_color(_id)
+	_paint_saved_finish = CarCatalog.paint_finish(_id)
+	_paint_preview = _paint_saved
+	_paint_preview_finish = _paint_saved_finish
 	_show_tab(_tab)
 
 
-## A tab button: a preview that was not bought goes away.
+## A tab button: previews that were not confirmed go away.
 func _switch_tab(tab_id: String) -> void:
 	_cancel_preview()
+	if _tab == "color" and tab_id != "color":
+		_revert_paint_preview()
 	_show_tab(tab_id)
+
+
+## The unconfirmed paint preview goes back to the saved paint.
+func _revert_paint_preview() -> void:
+	_paint_preview = _paint_saved
+	_paint_preview_finish = _paint_saved_finish
+	_repaint()
 
 
 func _cancel_preview() -> void:
@@ -119,6 +143,7 @@ func _show_tab(tab_id: String) -> void:
 		var color := "ui_orange" if key == tab_id else "ui_dark"
 		for state in ["normal", "hover"]:
 			button.add_theme_stylebox_override(state, UiTheme.box(color))
+	_content.add_theme_constant_override("separation", 6 if tab_id == "color" else 14)
 	for child in _content.get_children():
 		_content.remove_child(child)
 		child.queue_free()
@@ -207,12 +232,156 @@ func _short_of(price: int) -> String:
 
 # --- Looks -----------------------------------------------------------------
 
+## Professional paint panel: ready colours, a custom RGB colour, the finish
+## (glossy / metallic / matte), live preview on the garage car, confirm and
+## cancel, and back to the original white. Nothing is saved until confirm
+## (the original-white button saves at once, like the old restore).
 func _build_colors() -> void:
-	var colors: Array[Color] = []
-	for i in CarCatalog.COLORS.size():
-		colors.append(CarCatalog.color_of(i))
-	_add_swatches("ColorButton", "color", colors, CarCatalog.color_index(_id), _pick_look)
-	_add_restore()
+	var grid := GridContainer.new()
+	grid.columns = 7
+	grid.add_theme_constant_override("h_separation", 6)
+	grid.add_theme_constant_override("v_separation", 6)
+	grid.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	for i in CarCatalog.PAINT_COLORS.size():
+		var entry: Array = CarCatalog.PAINT_COLORS[i]
+		var swatch := Button.new()
+		swatch.name = "PaintColorButton%d" % i
+		swatch.tooltip_text = String(entry[0])
+		swatch.custom_minimum_size = Vector2(34, 34)
+		swatch.focus_mode = Control.FOCUS_NONE
+		var style := StyleBoxFlat.new()
+		style.bg_color = entry[1] as Color
+		style.set_corner_radius_all(17)
+		var marked := (entry[1] as Color).is_equal_approx(_paint_preview)
+		style.set_border_width_all(5 if marked else 2)
+		style.border_color = UiTheme.WARM if marked else Color(1, 1, 1, 0.45)
+		for state in ["normal", "hover", "pressed"]:
+			swatch.add_theme_stylebox_override(state, style)
+		swatch.pressed.connect(_pick_paint_color.bind(entry[1] as Color))
+		grid.add_child(swatch)
+	_content.add_child(grid)
+	_content.add_child(UiTheme.label("رنگ دلخواه:", 16, UiTheme.MUTED, false))
+	_rgb_sliders.clear()
+	_rgb_values.clear()
+	var channels := [_paint_preview.r, _paint_preview.g, _paint_preview.b]
+	for channel in 3:
+		var row := HBoxContainer.new()
+		row.layout_direction = Control.LAYOUT_DIRECTION_RTL
+		row.add_theme_constant_override("separation", 10)
+		var caption := UiTheme.label(["قرمز", "سبز", "آبی"][channel], 18)
+		caption.custom_minimum_size = Vector2(52, 0)
+		row.add_child(caption)
+		var slider := HSlider.new()
+		slider.name = "PaintRgbSlider%d" % channel
+		slider.min_value = 0.0
+		slider.max_value = 255.0
+		slider.step = 1.0
+		slider.value = roundf(channels[channel] * 255.0)
+		slider.custom_minimum_size = Vector2(230, 28)
+		slider.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		UiTheme.style_slider(slider)
+		slider.value_changed.connect(_on_rgb_changed)
+		row.add_child(slider)
+		var value := UiTheme.label(Fa.num(int(slider.value)), 18, UiTheme.WARM)
+		value.custom_minimum_size = Vector2(48, 0)
+		row.add_child(value)
+		_rgb_sliders.append(slider)
+		_rgb_values.append(value)
+		_content.add_child(row)
+	var finishes := HBoxContainer.new()
+	finishes.layout_direction = Control.LAYOUT_DIRECTION_RTL
+	finishes.add_theme_constant_override("separation", 10)
+	for i in CarCatalog.PAINT_FINISHES.size():
+		var finish_button := UiTheme.button("PaintFinishButton%d" % i,
+				String(CarCatalog.PAINT_FINISHES[i][0]),
+				"orange" if i == _paint_preview_finish else "dark",
+				Vector2((PANEL_WIDTH - 20.0) / 3.0, 42))
+		finish_button.add_theme_font_size_override("font_size", 22)
+		_compact_button(finish_button)
+		finish_button.pressed.connect(_pick_paint_finish.bind(i))
+		finishes.add_child(finish_button)
+	_content.add_child(finishes)
+	var actions := HBoxContainer.new()
+	actions.layout_direction = Control.LAYOUT_DIRECTION_RTL
+	actions.add_theme_constant_override("separation", 10)
+	var confirm := UiTheme.button("PaintConfirmButton", "تأیید رنگ", "orange",
+			Vector2((PANEL_WIDTH - 10.0) / 2.0, 46), "check")
+	confirm.add_theme_font_size_override("font_size", 24)
+	_compact_button(confirm)
+	confirm.pressed.connect(_confirm_paint)
+	actions.add_child(confirm)
+	var cancel := UiTheme.button("PaintCancelButton", "لغو", "dark",
+			Vector2((PANEL_WIDTH - 10.0) / 2.0, 46))
+	cancel.add_theme_font_size_override("font_size", 24)
+	_compact_button(cancel)
+	cancel.pressed.connect(_cancel_paint)
+	actions.add_child(cancel)
+	_content.add_child(actions)
+	var original := UiTheme.button("PaintOriginalButton", "رنگ اصلی (سفید)", "dark",
+			Vector2(PANEL_WIDTH, 42))
+	original.add_theme_font_size_override("font_size", 22)
+	_compact_button(original)
+	original.pressed.connect(_original_paint)
+	_content.add_child(original)
+
+
+## The themed button styleboxes carry big content margins (minimum height
+## 63); the colour panel needs shorter buttons to fit the screen.
+func _compact_button(button: Button) -> void:
+	for state in ["normal", "hover", "pressed", "disabled"]:
+		var style := button.get_theme_stylebox(state).duplicate() as StyleBox
+		style.content_margin_top = 4.0
+		style.content_margin_bottom = 4.0
+		button.add_theme_stylebox_override(state, style)
+
+
+func _pick_paint_color(color: Color) -> void:
+	_paint_preview = color
+	_repaint()
+	_refresh_tab.call_deferred(_tab)
+
+
+func _pick_paint_finish(finish: int) -> void:
+	_paint_preview_finish = finish
+	_repaint()
+	_refresh_tab.call_deferred(_tab)
+
+
+## A slider moved: the custom colour previews live, without rebuilding the
+## panel (that would interrupt the drag).
+func _on_rgb_changed(_value: float) -> void:
+	if _rgb_sliders.size() < 3:
+		return
+	_paint_preview = Color(_rgb_sliders[0].value / 255.0,
+			_rgb_sliders[1].value / 255.0, _rgb_sliders[2].value / 255.0)
+	for channel in 3:
+		_rgb_values[channel].text = Fa.num(int(_rgb_sliders[channel].value))
+	_repaint()
+
+
+func _confirm_paint() -> void:
+	CarCatalog.set_paint(_id, _paint_preview, _paint_preview_finish)
+	_paint_saved = _paint_preview
+	_paint_saved_finish = _paint_preview_finish
+	notice.emit("رنگ ذخیره شد!", true)
+	_repaint()
+	_refresh_tab.call_deferred(_tab)
+
+
+func _cancel_paint() -> void:
+	_revert_paint_preview()
+	_refresh_tab.call_deferred(_tab)
+
+
+func _original_paint() -> void:
+	CarCatalog.reset_paint(_id)
+	_paint_saved = CarCatalog.ORIGINAL_PAINT
+	_paint_saved_finish = 0
+	_paint_preview = _paint_saved
+	_paint_preview_finish = 0
+	notice.emit("رنگ اصلی برگشت", true)
+	_repaint()
+	_refresh_tab.call_deferred(_tab)
 
 
 func _build_rims() -> void:
@@ -285,26 +454,26 @@ func _pick_look(kind: String, index: int) -> void:
 			return
 		notice.emit("خریداری شد!", true)
 	_pending = -1
-	if kind == "color":
-		CarCatalog.set_color(_id, index)
-	else:
-		CarCatalog.set_rim(_id, index)
+	CarCatalog.set_rim(_id, index)
 	_repaint()
 	_refresh_tab.call_deferred(_tab)
 
 
 func _restore() -> void:
 	_pending = -1
-	CarCatalog.reset_look(_id)
+	CarCatalog.set_rim(_id, 0)
 	_repaint()
 	_refresh_tab.call_deferred(_tab)
 
 
-## The saved look, with the previewed colour or rim on top.
+## The saved look, with the previewed paint or rim on top.
 func _repaint() -> void:
 	if _model == null:
 		return
-	CarCatalog.paint(_model, _id, _pending if _tab == "color" else -1)
+	if _tab == "color":
+		CarCatalog.paint(_model, _id, _paint_preview, _paint_preview_finish)
+	else:
+		CarCatalog.paint(_model, _id)
 	CarCatalog.paint_rims(_model, _id, _pending if _tab == "rims" else -1)
 
 

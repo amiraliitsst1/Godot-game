@@ -205,6 +205,11 @@ static func _get_material(model_id: String, key: String, body_color: Color) -> M
 	if model_id == "police":
 		return _police_material(key)
 	model_id = String(MODEL_ALIAS.get(model_id, model_id))
+	# Body paint of the new GLB models: paint_white, paint_white.001,
+	# paint_white_mat4 ... (bumpers and mirrors included). Glass, lamps,
+	# tyres, rims, plates, chrome and dashboards keep their own materials.
+	if key.begins_with("paint_white"):
+		return _paint(model_id, body_color, key)
 	if BODY_KEYS.has(model_id) and key == String(BODY_KEYS[model_id]):
 		return _paint(model_id, body_color)
 	if key == "03 - Default" and model_id == "zamyad":
@@ -248,8 +253,8 @@ static func _police_material(key: String) -> Material:
 	return material
 
 
-static func _paint(model_id: String, color: Color) -> StandardMaterial3D:
-	var cache_key := model_id + "|" + color.to_html(false)
+static func _paint(model_id: String, color: Color, key := "") -> StandardMaterial3D:
+	var cache_key := model_id + "|" + key + "|" + color.to_html(false)
 	if _paint_materials.has(cache_key):
 		return _paint_materials[cache_key] as StandardMaterial3D
 	var params := _paint_params(color)
@@ -261,8 +266,8 @@ static func _paint(model_id: String, color: Color) -> StandardMaterial3D:
 	material.clearcoat_roughness = 0.04
 	# Keep the original material name of this model, so a later call can find
 	# the body surface again when the paint colour changes.
-	material.resource_name = String(BODY_KEYS.get(model_id, "body"))
-	if model_id.begins_with("t_"):
+	material.resource_name = key if key != "" else String(BODY_KEYS.get(model_id, "body"))
+	if model_id.begins_with("t_") or key.begins_with("paint_white"):
 		material.cull_mode = BaseMaterial3D.CULL_DISABLED
 	_paint_materials[cache_key] = material
 	return material

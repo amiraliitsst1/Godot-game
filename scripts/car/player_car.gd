@@ -210,6 +210,11 @@ func _simulate(delta: float) -> void:
 		var rpm := _engine.get_rpm() if _engine != null else 900.0
 		_visuals.set_body_load(_long_accel, _lat_accel, rpm)
 		_visuals.set_brake(_brake > 0.08)
+		# Reverse lamps while rolling backwards, or holding the brake at
+		# a standstill, which is how reverse is engaged in this game.
+		_visuals.set_reverse(_forward_speed < -0.15 or (_brake > 0.6
+				and absf(_forward_speed) < 0.3 and _throttle_raw < 0.05
+				and controls_enabled))
 		_visuals.update_wheels(_forward_speed, _steer, delta)
 
 
@@ -500,6 +505,25 @@ func set_lights(on: bool) -> void:
 func toggle_lights() -> bool:
 	set_lights(not lights_on)
 	return lights_on
+
+
+## Head lamp centres in this car's space (front -Z), for the real
+## spotlight beams.
+func headlamp_positions() -> Array[Vector3]:
+	var result: Array[Vector3] = []
+	if _visuals == null:
+		return [Vector3(-0.62, 0.72, -2.05), Vector3(0.62, 0.72, -2.05)]
+	var inv := global_transform.affine_inverse()
+	for at in _visuals.headlamp_positions():
+		result.append(inv * _visuals.to_global(at))
+	return result
+
+
+## Driver eye in world space, for the cockpit camera.
+func get_driver_eye_global() -> Vector3:
+	if _visuals != null:
+		return _visuals.driver_eye_global()
+	return global_transform * Vector3(-0.36, 1.18, 0.05)
 
 
 func shift_gear(direction: int) -> int:

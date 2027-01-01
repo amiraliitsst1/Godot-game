@@ -6,12 +6,17 @@ extends Node
 ## - 0 «فابریک»: cut from the original recording
 ##   "Sedaaye Manba Egzoz Beloochi _ 8 _ 128.mp3" by
 ##   tools/build_exhaust_samples.py (the MP3 stays untouched in the root).
-## - 1 «منبع اسپرت»: cut from the user's Pars exhaust video by
-##   tools/build_sport_exhaust_samples.py (idle and high are direct cuts;
-##   mid and mid-high are the steady high section pitch-shifted down,
-##   because the blips in between never hold a steady rpm).
-## set_exhaust() swaps the layer streams and their reference rpm; the
-## tachometer model below is shared by both.
+## - 1 «منبع اسپرت»: cut directly from the user's Pars exhaust video by
+##   tools/build_sport_exhaust_samples.py. Nothing is synthesised or
+##   pitch-shifted: idle (0.05 s), mid (a 3.55 s throttle blip, ~2560 rpm)
+##   and mid-high (the steady distant ~5650 rpm section at 14.02 s) are
+##   direct cuts, and the limiter is a direct cut of the real fuel cut the
+##   video holds at ~6885 rpm from 7.5 s on (~8 Hz cut cycle). The video
+##   has no steady close-mic high-rpm section, so the high layer stitches
+##   the "on" bursts of that limiter section with the cut gaps removed:
+##   engaging the limiter then only adds the chopping, like the real car.
+## set_exhaust() swaps the layer streams, their reference rpm, crossfade
+## bands and trims; the tachometer model below is shared by both.
 ##
 ## How it works:
 ## - A small tachometer model (5-speed automatic, idle 900, cutoff 6800 rpm)
@@ -20,9 +25,10 @@ extends Node
 ##   rpm / reference_rpm and cross-faded, so the firing frequency always
 ##   matches the engine speed and the timbre stays natural over the range.
 ## - When the rpm reaches the cutoff with the throttle held, the regular
-##   layers are silenced and a seamless 11 Hz limiter loop (built from the
-##   high-rpm part of the same MP3: reconnect / cut / reconnect) takes over.
-##   Releasing the throttle stops the limiter at once.
+##   layers are silenced and a seamless limiter loop takes over (factory:
+##   an 11 Hz reconnect / cut / reconnect gate built from the MP3; sport:
+##   the real ~8 Hz fuel cut cut from the video). Releasing the throttle
+##   stops the limiter at once.
 
 signal limiter_state_changed(active: bool)
 
@@ -68,12 +74,14 @@ const REF_MID := 5088.0
 const REF_MIDHIGH := 6150.0
 const REF_HIGH := 7170.0
 const REF_LIMITER := 6800.0
-## Sport exhaust references: idle firing 29.8 Hz, high 229.6 Hz in the video;
-## the derived mid / mid-high layers sit exactly on their target rpm.
-const REF_SPORT_IDLE := 890.0
-const REF_SPORT_MID := 4000.0
-const REF_SPORT_MIDHIGH := 5400.0
-const REF_SPORT_HIGH := 6890.0
+## Sport exhaust references: the measured firing frequency of each video
+## cut (f0 * 30): idle 30 Hz, blip mid ~85 Hz, distant mid-high ~188 Hz,
+## limiter bursts ~229 Hz.
+const REF_SPORT_IDLE := 900.0
+const REF_SPORT_MID := 2560.0
+const REF_SPORT_MIDHIGH := 5650.0
+const REF_SPORT_HIGH := 6880.0
+const REF_SPORT_LIMITER := 6885.0
 
 ## Reference rpm of each exhaust, by exhaust index. Layer streams come
 ## from exhaust_streams() (factory preloads + decoded sport samples).
@@ -81,10 +89,25 @@ const EXHAUST_REFS: Array = [
 	[REF_IDLE, REF_MID, REF_MIDHIGH, REF_HIGH],
 	[REF_SPORT_IDLE, REF_SPORT_MID, REF_SPORT_MIDHIGH, REF_SPORT_HIGH],
 ]
+const EXHAUST_LIMITER_REFS: Array = [REF_LIMITER, REF_SPORT_LIMITER]
+
+## Crossfade bands (rpm) between idle->mid, mid->mid-high, mid-high->high.
+## The sport bands sit around the real reference rpm of its video cuts, so
+## every layer is heard close to pitch 1.0 where it dominates.
+const EXHAUST_CROSSFADES: Array = [
+	[[1400.0, 2700.0], [3900.0, 5100.0], [5600.0, 6500.0]],
+	[[1300.0, 2200.0], [3300.0, 4600.0], [5800.0, 6500.0]],
+]
 
 const LAYER_NAMES := ["IdlePlayer", "MidPlayer", "MidHighPlayer", "HighPlayer"]
-const LAYER_TRIMS := [1.0, 1.45, 1.6, 2.1]
-const LIMITER_TRIM := 1.8
+## Per-exhaust layer trims. The sport samples are already normalised to a
+## common loudness (idle quieter, like the recording), so they need no
+## boost; the old 2.1x high trim only drove the bus limiter into squashing.
+const EXHAUST_TRIMS: Array = [
+	[1.0, 1.45, 1.6, 2.1],
+	[0.85, 1.0, 1.0, 1.05],
+]
+const EXHAUST_LIMITER_TRIMS: Array = [1.8, 1.05]
 
 var _car: PlayerCar
 ## Chosen exhaust: EXHAUST_FACTORY or EXHAUST_SPORT.
@@ -267,6 +290,7 @@ func set_exhaust(index: int) -> void:
 	_swap_stream(_limiter_player, streams[4])
 	_swap_stream(_pop_player, streams[3])
 	_update_pitch()
+	_apply_gains()
 
 
 func get_exhaust() -> int:
@@ -276,6 +300,11 @@ func get_exhaust() -> int:
 ## Reference rpm of layer i (0 idle .. 3 high) of the chosen exhaust.
 func get_layer_ref(i: int) -> float:
 	return _ref(i)
+
+
+## Reference rpm of the limiter loop of the chosen exhaust.
+func get_limiter_ref() -> float:
+	return float(EXHAUST_LIMITER_REFS[_exhaust])
 
 
 func _ref(i: int) -> float:
@@ -369,12 +398,12 @@ func get_layer_gains() -> Array[float]:
 	var load_gain := _load_gain()
 	var gains: Array[float] = []
 	for i in 4:
-		gains.append(float(weights[i]) * float(LAYER_TRIMS[i]) * load_gain * _engine_mix * master)
+		gains.append(float(weights[i]) * _trim(i) * load_gain * _engine_mix * master)
 	return gains
 
 
 func get_limiter_gain() -> float:
-	return LIMITER_TRIM * _limiter_mix * AudioSettings.get_engine_gain() * _car_gain
+	return _limiter_trim() * _limiter_mix * AudioSettings.get_engine_gain() * _car_gain
 
 
 # --- Tachometer model ------------------------------------------------------
@@ -410,8 +439,9 @@ func _update_rpm(speed: float, delta: float) -> void:
 			limiter_state_changed.emit(true)
 
 	if _limiter_active:
-		# The sample loop cuts and reconnects the engine 11 times a second;
-		# the rpm is held at the cutoff while the throttle stays held.
+		# The sample loop cuts and reconnects the engine (factory 11 Hz,
+		# sport the real ~8 Hz of the video); the rpm is held at the cutoff
+		# while the throttle stays held.
 		_rpm = move_toward(_rpm, LIMITER_RPM, 6000.0 * delta)
 	else:
 		var rate := 14.0 if target > _rpm else (6.0 + 5.0 * _brake)
@@ -450,10 +480,19 @@ func _update_gear(speed: float, delta: float) -> void:
 
 # --- Audio -----------------------------------------------------------------
 
+func _trim(i: int) -> float:
+	return float(EXHAUST_TRIMS[_exhaust][i])
+
+
+func _limiter_trim() -> float:
+	return float(EXHAUST_LIMITER_TRIMS[_exhaust])
+
+
 func _layer_weights(rpm: float) -> Array[float]:
-	var to_mid := _smoothstep(1400.0, 2700.0, rpm)
-	var to_midhigh := _smoothstep(3900.0, 5100.0, rpm)
-	var to_high := _smoothstep(5600.0, 6500.0, rpm)
+	var bands: Array = EXHAUST_CROSSFADES[_exhaust]
+	var to_mid := _smoothstep(float(bands[0][0]), float(bands[0][1]), rpm)
+	var to_midhigh := _smoothstep(float(bands[1][0]), float(bands[1][1]), rpm)
+	var to_high := _smoothstep(float(bands[2][0]), float(bands[2][1]), rpm)
 	var weights: Array[float] = []
 	weights.append(1.0 - to_mid)
 	weights.append(to_mid * (1.0 - to_midhigh))
@@ -472,7 +511,7 @@ func _update_pitch() -> void:
 	for i in _players.size():
 		_players[i].pitch_scale = clampf(_rpm / _ref(i), 0.2, 3.0) * _car_pitch
 	if _limiter_player != null:
-		_limiter_player.pitch_scale = clampf(_rpm / REF_LIMITER, 0.85, 1.15) * _car_pitch
+		_limiter_player.pitch_scale = clampf(_rpm / get_limiter_ref(), 0.85, 1.15) * _car_pitch
 
 
 func _apply_gains() -> void:
@@ -480,10 +519,10 @@ func _apply_gains() -> void:
 	var master := AudioSettings.get_engine_gain() * _car_gain
 	var load_gain := _load_gain()
 	for i in _players.size():
-		var gain := float(weights[i]) * float(LAYER_TRIMS[i]) * load_gain * _engine_mix * master
+		var gain := float(weights[i]) * _trim(i) * load_gain * _engine_mix * master
 		_players[i].volume_db = linear_to_db(maxf(gain, 0.0001))
 	if _limiter_player != null:
-		var limiter_gain := LIMITER_TRIM * _limiter_mix * master
+		var limiter_gain := _limiter_trim() * _limiter_mix * master
 		_limiter_player.volume_db = linear_to_db(maxf(limiter_gain, 0.0001))
 
 

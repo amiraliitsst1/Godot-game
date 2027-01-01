@@ -8,26 +8,36 @@ extends RefCounted
 
 const EmbeddedAssets = preload("res://scripts/car/embedded_assets.gd")
 
+## Only the dormant police model still comes from an old file; every spawned
+## traffic car is one of the 22 new FBX models (paths of the garage catalog,
+## loaded lazily so unused models cost nothing).
 const MODEL_SCENES := {
-	"132": preload("res://assets/models/traffic/132.FBX"),
-	"206h": preload("res://assets/models/traffic/206h.FBX"),
-	"405slx": preload("res://assets/models/traffic/405slx.FBX"),
-	"L90": preload("res://assets/models/traffic/L90.FBX"),
-	"saipa nasim": preload("res://assets/models/traffic/saipa nasim.FBX"),
-	"zamyad": preload("res://assets/models/traffic/zamyad.FBX"),
 	"police": preload("res://assets/models/traffic/samand.glb"),
-	# The blue Nissan is the same textured pickup in its classic blue.
-	"nissan": preload("res://assets/models/traffic/zamyad.FBX"),
-	"dena": preload("res://assets/models/car/dena-shop.FBX"),
 }
 
 const GLB23_PATHS := {
-	"t_samand": "res://assets/models/cars23/ikco-samand-lx.glb",
-	"t_tara": "res://assets/models/cars23/ikco-tara.glb",
-	"t_shahin": "res://assets/models/cars23/saipa-shahin.glb",
-	"t_quik": "res://assets/models/cars23/saipa-quik-r.glb",
-	"t_tiba": "res://assets/models/cars23/saipa-tiba.glb",
-	"t_saba": "res://assets/models/cars23/saipa-pride-saba.glb",
+	"paykan": "res://assets/models/cars23/ikco-paykan-1600i.fbx",
+	"kia-pride": "res://assets/models/cars23/kia-pride.fbx",
+	"pride-saba": "res://assets/models/cars23/saipa-pride-saba.fbx",
+	"pride132-new": "res://assets/models/cars23/saipa-pride-132.fbx",
+	"pride111": "res://assets/models/cars23/saipa-pride-111.fbx",
+	"pride151": "res://assets/models/cars23/saipa-pride-151.fbx",
+	"tiba": "res://assets/models/cars23/saipa-tiba.fbx",
+	"arisun": "res://assets/models/cars23/ikco-arisun.fbx",
+	"quik-r": "res://assets/models/cars23/saipa-quik-r.fbx",
+	"runna": "res://assets/models/cars23/ikco-runna.fbx",
+	"samand-lx": "res://assets/models/cars23/ikco-samand-lx.fbx",
+	"405glx": "res://assets/models/cars23/peugeot-405-glx.fbx",
+	"405slx-new": "res://assets/models/cars23/peugeot-405-slx.fbx",
+	"tondar90": "res://assets/models/cars23/saipa-tiba-2.fbx",
+	"206xs": "res://assets/models/cars23/peugeot-206-xs.fbx",
+	"pars-tu5": "res://assets/models/cars23/ikco-peugeot-pars-tu5.fbx",
+	"xantia": "res://assets/models/cars23/citroen-xantia.fbx",
+	"207": "res://assets/models/cars23/peugeot-207.fbx",
+	"shahin": "res://assets/models/cars23/saipa-shahin.fbx",
+	"tara": "res://assets/models/cars23/ikco-tara.fbx",
+	"dena-plus-new": "res://assets/models/cars23/ikco-dena-plus.fbx",
+	"tiggo8": "res://assets/models/cars23/chery-tiggo-8-pro.fbx",
 }
 
 static var _cache: Dictionary = {}
@@ -76,17 +86,7 @@ static func _source(model_id: String) -> Node3D:
 		instance = EmbeddedAssets.load_model(String(GLB23_PATHS[model_id]))
 	else:
 		instance = (MODEL_SCENES[model_id] as PackedScene).instantiate() as Node3D
-	if GLB23_PATHS.has(model_id):
-		TrafficMaterials.apply_to(instance, model_id, TrafficMaterials.WHITE_PAINT)
-	elif model_id == "dena":
-		# The Dena is the player car model; its own material set is reused.
-		var helper := instance.find_child("collider", true, false)
-		if helper != null:
-			helper.get_parent().remove_child(helper)
-			helper.free()
-		CarMaterials.apply_to(instance, CarMaterials.WHITE_PAINT)
-	else:
-		TrafficMaterials.apply_to(instance, model_id, TrafficMaterials.WHITE_PAINT)
+	TrafficMaterials.apply_to(instance, model_id, TrafficMaterials.WHITE_PAINT)
 	return instance
 
 

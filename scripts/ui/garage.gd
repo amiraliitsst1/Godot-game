@@ -21,6 +21,7 @@ var _shadow: MeshInstance3D
 var _name_label: Label
 var _count_label: Label
 var _speed_label: Label
+var _specs_label: Label
 var _select_button: Button
 var _bars: Array[ProgressBar] = []
 ## Parts of the car view that are hidden while customizing.
@@ -93,8 +94,12 @@ func _show_car() -> void:
 	_thumb.texture = EmbeddedAssets.load_texture(thumb_path)
 	_thumb.visible = _thumb.texture != null
 	_count_label.text = "%s از %s" % [Fa.num(_index + 1), Fa.num(CarCatalog.CARS.size())]
+	_specs_label.text = "قیمت بازار: %s تومان\nقدرت موتور: %s اسب بخار\nسرعت نهایی: %s کیلومتر/ساعت\nصفر تا ۱۰۰: %s ثانیه\nحجم موتور: %s سی‌سی" % [
+			Fa.num(int(car["price_toman"])), Fa.num(int(car["hp"])),
+			Fa.num(int(car["top_kmh"])), Fa.dec(float(car["zero100"]), 1),
+			Fa.num(int(car["engine_cc"]))]
 	var stats := CarCatalog.stats(id, CarCatalog.levels(id))
-	_speed_label.text = "حداکثر %s کیلومتر بر ساعت  -  صفر تا ۱۰۰ در %s ثانیه" % [
+	_speed_label.text = "در بازی: حداکثر %s کیلومتر/ساعت - صفر تا ۱۰۰ در %s ثانیه" % [
 			Fa.num(int(round(float(stats["top_kmh"])))), Fa.dec(float(stats["time_100"]), 1)]
 	var keys := ["speed", "accel", "handling"]
 	for i in 3:
@@ -119,9 +124,6 @@ func _create_model(id: String) -> Node3D:
 		push_warning("Garage: could not load the car %s" % id)
 		return null
 	_turntable.add_child(model)
-	if id == CarCatalog.DEFAULT_ID:
-		# The same detailed lamps the Dena Plus has on the road.
-		DenaLights.install(_turntable, model).set_lights(true)
 	return model
 
 
@@ -135,12 +137,14 @@ func _refresh_select() -> void:
 	var price := Economy.car_price(id)
 	var owned := Economy.owns_car(id)
 	_money_label.text = "سکه: %s" % Economy.money_text()
+	# The market price in toman is in the specs above; this line is the
+	# game-economy state of the car.
 	if Economy.is_developer():
-		_price_label.text = "قیمت %s - رایگان (توسعه‌دهنده)" % Economy.format(price) if price > 0 else "رایگان"
+		_price_label.text = "رایگان (توسعه‌دهنده)"
 	elif owned:
 		_price_label.text = "خریداری‌شده"
 	else:
-		_price_label.text = "قفل - قیمت %s" % Economy.format(price)
+		_price_label.text = "قفل - قیمت %s سکه" % Economy.format(price)
 	var chosen := owned and id == CarCatalog.selected_id()
 	if not owned:
 		_select_button.text = "خرید  %s" % Economy.format(price)
@@ -377,35 +381,37 @@ func _build_ui() -> void:
 	style.content_margin_right = 26
 	panel.add_theme_stylebox_override("panel", style)
 	var stats := VBoxContainer.new()
-	stats.add_theme_constant_override("separation", 8)
+	stats.add_theme_constant_override("separation", 5)
 	panel.add_child(stats)
 	_thumb = TextureRect.new()
-	_thumb.custom_minimum_size = Vector2(230, 110)
+	_thumb.custom_minimum_size = Vector2(230, 56)
 	_thumb.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	_thumb.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
 	stats.add_child(_thumb)
-	_count_label = UiTheme.label("", 16, UiTheme.MUTED, false)
+	_count_label = UiTheme.label("", 14, UiTheme.MUTED, false)
 	stats.add_child(_count_label)
 	_bars.clear()
 	stats.layout_direction = Control.LAYOUT_DIRECTION_RTL
 	for title_text in ["سرعت", "شتاب", "کنترل"]:
-		var caption := UiTheme.label(title_text, 18)
+		var caption := UiTheme.label(title_text, 16)
 		caption.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 		stats.add_child(caption)
 		var bar := ProgressBar.new()
 		bar.max_value = 1.0
 		bar.step = 0.01
 		bar.show_percentage = false
-		bar.custom_minimum_size = Vector2(230, 14)
+		bar.custom_minimum_size = Vector2(230, 10)
 		bar.add_theme_stylebox_override("background", _flat(Color(1, 1, 1, 0.12)))
 		bar.add_theme_stylebox_override("fill", _flat(UiTheme.ACCENT))
 		stats.add_child(bar)
 		_bars.append(bar)
-	_speed_label = UiTheme.label("", 18, UiTheme.WARM)
+	_specs_label = UiTheme.label("", 15, UiTheme.TEXT, false)
+	stats.add_child(_specs_label)
+	_speed_label = UiTheme.label("", 14, UiTheme.WARM)
 	stats.add_child(_speed_label)
-	_price_label = UiTheme.label("", 18)
+	_price_label = UiTheme.label("", 16)
 	stats.add_child(_price_label)
-	_place(panel, Control.PRESET_CENTER_LEFT, Vector2(28.0 + safe.x, -150.0))
+	_place(panel, Control.PRESET_CENTER_LEFT, Vector2(28.0 + safe.x, -232.0))
 
 	var row := HBoxContainer.new()
 	row.layout_direction = Control.LAYOUT_DIRECTION_RTL

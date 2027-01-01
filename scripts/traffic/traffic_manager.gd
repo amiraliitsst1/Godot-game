@@ -166,19 +166,19 @@ func _prefill() -> void:
 		var tmp: Variant = lanes[i]
 		lanes[i] = lanes[j]
 		lanes[j] = tmp
-	var zamyad_spawned := false
+	var pickup_spawned := false
 	for n in target:
 		var lane: int = int(lanes[n % LANE_COUNT])
 		for attempt in 12:
 			var dist := _rng.randf_range(SPAWN_AHEAD_NEAR, SPAWN_AHEAD_FAR)
-			# Make sure at least one Zamyad is on the road.
+			# Make sure at least one Arisun pickup is on the road.
 			var forced := ""
-			if not zamyad_spawned:
+			if not pickup_spawned:
 				forced = TrafficCar.AGGRESSIVE_MODEL
 			var spawned := _spawn_at(lane, player_z - dist, 0.0, forced)
 			if spawned != null:
 				if spawned.model_id == TrafficCar.AGGRESSIVE_MODEL:
-					zamyad_spawned = true
+					pickup_spawned = true
 				break
 
 
@@ -209,20 +209,20 @@ func _spawn_at(lane: int, z: float, min_cruise: float = 0.0, forced_model: Strin
 	var car := _acquire_car(model_id)
 	if car == null:
 		return null
-	var zamyad := model_id == TrafficCar.AGGRESSIVE_MODEL
+	var pickup := model_id == TrafficCar.AGGRESSIVE_MODEL
 	var roll := _rng.randf()
 	var driver := TrafficCar.Driver.CALM
 	if roll >= CALM_SHARE + NORMAL_SHARE:
 		driver = TrafficCar.Driver.AGGRESSIVE
 	elif roll >= CALM_SHARE:
 		driver = TrafficCar.Driver.NORMAL
-	# The Zamyad pickup is always the most aggressive vehicle on the road.
-	if zamyad:
+	# The Arisun pickup is always the most aggressive vehicle on the road.
+	if pickup:
 		driver = TrafficCar.Driver.AGGRESSIVE
-	var speed_rank := _rng.randf_range(0.82, 1.0) if zamyad else _rng.randf()
+	var speed_rank := _rng.randf_range(0.82, 1.0) if pickup else _rng.randf()
 	car.set_driver(driver, speed_rank)
-	if zamyad:
-		car.tune_zamyad_aggressive()
+	if pickup:
+		car.tune_pickup_aggressive()
 	car.set_cruise_from_range(minf(traffic_speed_min_kmh, traffic_speed_max_kmh),
 			maxf(traffic_speed_min_kmh, traffic_speed_max_kmh))
 	var lane_x := get_lane_center(lane)
@@ -239,10 +239,7 @@ func _spawn_at(lane: int, z: float, min_cruise: float = 0.0, forced_model: Strin
 		# rule recycles them on the first tick.
 		start_speed = maxf(start_speed, min_cruise - 1.0)
 	# The model and paint are only applied once the spot is accepted.
-	# The blue Nissan keeps its classic light blue paint (نیسان آبی).
 	var paint := _pick_color(z)
-	if model_id == "nissan":
-		paint = TrafficMaterials.NISSAN_BLUE
 	car.setup(model_id, paint)
 	car.place(lane, lane_x, z, direction, start_speed)
 	car.lane_change_cooldown = _rng.randf_range(1.0, car.change_cooldown)
@@ -332,8 +329,6 @@ func _refresh_far_colors(delta: float, player_z: float) -> void:
 			if absf(a.position.z - b.position.z) > COLOR_NEAR_DISTANCE:
 				continue
 			var far_car := a if absf(a.position.z - player_z) >= absf(b.position.z - player_z) else b
-			if far_car.model_id == "nissan":
-				continue
 			if absf(far_car.position.z - player_z) < 150.0:
 				continue
 			var new_color := _pick_free_color(far_car)
