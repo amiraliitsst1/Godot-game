@@ -3,7 +3,7 @@
 importer="scene"
 importer_version=1
 type="PackedScene"
-uid="uid://djlkqdy88kh1s"
+uid="uid://ctawvimn0o6yu"
 path="res://.godot/imported/ikco-samand-lx.glb-3fd26a17616e659727eef57499ec2477.scn"
 
 [deps]
@@ -41,5 +41,5 @@ materials/extract_format=0
 materials/extract_path=""
 _subresources={}
 gltf/naming_version=2
-gltf/embedded_image_handling=2
+gltf/embedded_image_handling=1
 gltf/texture_map_mode=1
