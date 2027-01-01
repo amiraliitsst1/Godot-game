@@ -94,10 +94,10 @@ func _test_car(id: String) -> void:
 	_check(not head_node.visible and not tail_node.visible, id + " dark at start")
 	lights.set_lights(true)
 	_check(head_node.visible and tail_node.visible, id + " lights on")
-	var tail_mat := tail_node.material_override as StandardMaterial3D
-	var dim := tail_mat.emission_energy_multiplier
+	var tail_mat := tail_node.material_override as ShaderMaterial
+	var dim := float(tail_mat.get_shader_parameter("energy"))
 	lights.set_brake(true)
-	_check(tail_mat.emission_energy_multiplier > dim + 1.0, id + " brake brighter")
+	_check(float(tail_mat.get_shader_parameter("energy")) > dim + 0.2, id + " brake brighter")
 	lights.set_brake(false)
 	_check(tail_node.visible, id + " tail stays with lights")
 	lights.set_lights(false)

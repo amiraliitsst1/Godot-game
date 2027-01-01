@@ -209,6 +209,9 @@ func _leave_missions() -> void:
 func _notification(what: int) -> void:
 	if not is_node_ready():
 		return
+	# A phone call or the home button must not leave the car driving.
+	if what == NOTIFICATION_APPLICATION_PAUSED and _in_game and not get_tree().paused:
+		_pause()
 	if what == NOTIFICATION_APPLICATION_PAUSED and _reward_due:
 		# Android may close the game now; keep what the run has earned.
 		Economy.set_pending_reward(_run_reward())

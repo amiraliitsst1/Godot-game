@@ -209,7 +209,10 @@ func _simulate(delta: float) -> void:
 	if _visuals != null:
 		var rpm := _engine.get_rpm() if _engine != null else 900.0
 		_visuals.set_body_load(_long_accel, _lat_accel, rpm)
-		_visuals.set_brake(_brake > 0.08)
+		# While backing up, the brake pedal is the reverse "throttle" and the
+		# accelerator is what stops the car.
+		var braking := _throttle > 0.08 if _forward_speed < -0.15 else _brake > 0.08
+		_visuals.set_brake(braking)
 		# Reverse lamps while rolling backwards, or holding the brake at
 		# a standstill, which is how reverse is engaged in this game.
 		_visuals.set_reverse(_forward_speed < -0.15 or (_brake > 0.6
@@ -232,7 +235,8 @@ func get_speed_kmh() -> float:
 func set_controls_enabled(enabled: bool) -> void:
 	controls_enabled = enabled
 	if _visuals != null:
-		_visuals.set_lights(lights_on and enabled)
+		# The lamps stay as the driver left them, also after a crash.
+		_visuals.set_lights(lights_on)
 	if not enabled:
 		_steer = 0.0
 		_steer_input = 0.0

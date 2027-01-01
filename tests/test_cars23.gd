@@ -43,7 +43,9 @@ func _ready() -> void:
 			for s in mi.mesh.get_surface_count():
 				surfaces += 1
 				var arrays := mi.mesh.surface_get_arrays(s)
-				var idx: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
+				var idx := PackedInt32Array()
+				if arrays[Mesh.ARRAY_INDEX] != null:
+					idx = arrays[Mesh.ARRAY_INDEX]
 				var verts: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
 				tris += (idx.size() if idx.size() > 0 else verts.size()) / 3
 				if mi.get_active_material(s) == null:

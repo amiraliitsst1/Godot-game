@@ -522,7 +522,7 @@ static func _base_template(id: String) -> Node3D:
 
 
 ## Bump when the base model build changes, so old cache files are ignored.
-const TEMPLATE_CACHE_VERSION := 1
+const TEMPLATE_CACHE_VERSION := 2
 
 
 ## Cache file for one car: version, renderer texture format (ETC2 on
@@ -724,9 +724,64 @@ static func _scale_wheel_mesh(mesh_instance: MeshInstance3D,
 	mesh_instance.mesh = mesh
 
 
+## The Tiggo 8 model keeps the rims and tyres of all four wheels in shared
+## meshes (body_rim_*, body_tire_extra). Left like that, only the thin side
+## walls count as wheels: they were stretched metres away from the car and
+## the rims never turned. This cuts each shared mesh into one per corner.
+## Every triangle, material and texture is kept.
+static func _split_shared_wheels(wrapper: Node3D) -> void:
+	for node in wrapper.find_children("body_*", "MeshInstance3D", true, false):
+		var source_node := node as MeshInstance3D
+		var label := String(source_node.name).to_lower()
+		if source_node.mesh == null or not (label.begins_with("body_rim_") \
+				or label.begins_with("body_tire")):
+			continue
+		var chain := _chain_transform(wrapper, source_node)
+		var parts: Array[ArrayMesh] = [ArrayMesh.new(), ArrayMesh.new(),
+				ArrayMesh.new(), ArrayMesh.new()]
+		for surface in source_node.mesh.get_surface_count():
+			var tool := SurfaceTool.new()
+			tool.create_from(source_node.mesh, surface)
+			tool.deindex()
+			var arrays := tool.commit_to_arrays()
+			var verts: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+			var picks: Array[PackedInt32Array] = [PackedInt32Array(),
+					PackedInt32Array(), PackedInt32Array(), PackedInt32Array()]
+			for t in range(0, verts.size() - 2, 3):
+				var centre := chain * ((verts[t] + verts[t + 1] + verts[t + 2]) / 3.0)
+				var slot := (0 if centre.z > 0.0 else 2) + (0 if centre.x > 0.0 else 1)
+				picks[slot].append_array(PackedInt32Array([t, t + 1, t + 2]))
+			for slot in 4:
+				if picks[slot].is_empty():
+					continue
+				var piece := arrays.duplicate()
+				piece[Mesh.ARRAY_INDEX] = picks[slot]
+				var indexed := ArrayMesh.new()
+				indexed.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, piece)
+				var compact := SurfaceTool.new()
+				compact.create_from(indexed, 0)
+				compact.deindex()
+				compact.index()
+				compact.commit(parts[slot])
+				parts[slot].surface_set_material(parts[slot].get_surface_count() - 1,
+						source_node.get_active_material(surface))
+		for slot in 4:
+			if parts[slot].get_surface_count() == 0:
+				continue
+			var piece_node := MeshInstance3D.new()
+			piece_node.name = "wheel_%d_%s" % [slot, String(source_node.name)]
+			piece_node.mesh = parts[slot]
+			piece_node.transform = source_node.transform
+			source_node.get_parent().add_child(piece_node)
+		source_node.get_parent().remove_child(source_node)
+		source_node.free()
+
+
 ## Fits the real tyre model at the factory size of car id onto every
 ## wheel of wrapper (garage, player and traffic models alike).
 static func add_real_tyres(wrapper: Node3D, id: String) -> void:
+	if id == "tiggo8":
+		_split_shared_wheels(wrapper)
 	var template := _real_tyre_template()
 	if template == null:
 		return

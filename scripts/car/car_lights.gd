@@ -64,10 +64,17 @@ const EYE_OVERRIDES: Dictionary = {}
 const DASH_FALLBACK: Array[String] = ["206xs", "pride-saba", "runna",
 		"samand-lx", "tara"]
 
-const HEAD_COLOR := Color(1.0, 0.95, 0.82)
-const TAIL_COLOR := Color(1.0, 0.07, 0.04)
-const AMBER_COLOR := Color(1.0, 0.55, 0.04)
-const REVERSE_COLOR := Color(0.95, 0.98, 1.0)
+const GLOW_SHADER: Shader = preload("res://shaders/lamp_glow.gdshader")
+## Lit lamps: [lens colour, colour around the bulb, energy, bulb radius (m)].
+## Kept at or just above 1.0 so nothing blows out or blooms hard.
+const GLOW: Dictionary = {
+	"head": [Color(0.90, 0.88, 0.80), Color(1.0, 0.98, 0.92), 1.12, 0.20],
+	"tail": [Color(0.55, 0.035, 0.025), Color(0.90, 0.12, 0.07), 0.92, 0.22],
+	"brake": [Color(0.74, 0.05, 0.03), Color(1.0, 0.30, 0.16), 1.22, 0.24],
+	"ind_left": [Color(0.86, 0.45, 0.03), Color(1.0, 0.74, 0.26), 1.10, 0.17],
+	"ind_right": [Color(0.86, 0.45, 0.03), Color(1.0, 0.74, 0.26), 1.10, 0.17],
+	"reverse": [Color(0.76, 0.80, 0.86), Color(0.98, 0.99, 1.0), 1.05, 0.11],
+}
 ## Off-state lens colours, checked against real photos of each car:
 ## clear/white head and fog lamps, amber indicators, red tail lamps
 ## and white reverse lamps. Several models ship pale or washed-out
@@ -76,11 +83,11 @@ const REVERSE_COLOR := Color(0.95, 0.98, 1.0)
 ## in the correct colour sits over the original lens. Only the colour
 ## changes: shape, position and the original textures stay untouched.
 const LENS_COLORS: Dictionary = {
-	"head": Color(0.90, 0.95, 1.0, 0.45),
-	"tail": Color(0.82, 0.03, 0.02, 0.80),
-	"ind_left": Color(1.0, 0.46, 0.02, 0.50),
-	"ind_right": Color(1.0, 0.46, 0.02, 0.50),
-	"reverse": Color(0.95, 0.97, 1.0, 0.35),
+	"head": Color(0.80, 0.86, 0.92, 0.16),
+	"tail": Color(0.46, 0.045, 0.04, 0.60),
+	"ind_left": Color(0.80, 0.43, 0.09, 0.42),
+	"ind_right": Color(0.80, 0.43, 0.09, 0.42),
+	"reverse": Color(0.86, 0.88, 0.90, 0.20),
 }
 
 static var _cache: Dictionary = {}  # car id -> built meshes/positions/eye
@@ -88,6 +95,7 @@ static var _cache: Dictionary = {}  # car id -> built meshes/positions/eye
 var car_id := ""
 var _nodes: Dictionary = {}  # function name -> MeshInstance3D
 var _mats: Dictionary = {}
+var _warm: Dictionary = {}  # function name -> 0..1 while coming on
 var _positions: Dictionary = {}
 var _eye := Vector3(0.36, 1.18, -0.05)
 var _lights_on := false
@@ -128,8 +136,8 @@ static func apply_lens_colors(space: Node3D, id: String) -> void:
 		var material := StandardMaterial3D.new()
 		material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 		material.albedo_color = LENS_COLORS[key]
-		material.roughness = 0.18
-		material.metallic_specular = 0.7
+		material.roughness = 0.24
+		material.metallic_specular = 0.6
 		material.cull_mode = BaseMaterial3D.CULL_DISABLED
 		node.material_override = material
 		node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -240,29 +248,77 @@ func _dash_box(at: Vector3, size: Vector3, material: Material) -> void:
 
 
 func _make_materials() -> void:
-	_mats["head"] = _emissive(HEAD_COLOR, 2.6)
-	_mats["tail"] = _emissive(TAIL_COLOR, 1.1)
-	_mats["ind_left"] = _emissive(AMBER_COLOR, 3.0)
-	_mats["ind_right"] = _emissive(AMBER_COLOR, 3.0)
-	_mats["reverse"] = _emissive(REVERSE_COLOR, 2.6)
+	for key in ["head", "tail", "ind_left", "ind_right", "reverse"]:
+		_mats[key] = glow_material(key, _positions)
 
 
-func _emissive(color: Color, energy: float) -> StandardMaterial3D:
-	var material := StandardMaterial3D.new()
-	material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	material.albedo_color = color
-	material.emission_enabled = true
-	material.emission = color
-	material.emission_energy_multiplier = energy
-	material.cull_mode = BaseMaterial3D.CULL_DISABLED
+## The lit material of one lamp function, with the bulbs at the measured
+## lamp centres. key "brake" is the brighter tail lamp.
+static func glow_material(key: String, positions: Dictionary) -> ShaderMaterial:
+	var names: Array = {"head": ["head_l", "head_r"], "tail": ["tail_l", "tail_r"],
+			"brake": ["tail_l", "tail_r"], "reverse": ["rev_l", "rev_r"],
+			"ind_left": ["indf_l", "indr_l", "inds_l"],
+			"ind_right": ["indf_r", "indr_r", "inds_r"]}[key]
+	var bulbs := PackedVector3Array()
+	for name_ in names:
+		if positions.has(name_):
+			bulbs.append(positions[name_])
+	if bulbs.is_empty():
+		bulbs.append(Vector3.ZERO)
+	while bulbs.size() < 4:
+		bulbs.append(bulbs[0])
+	var material := ShaderMaterial.new()
+	material.shader = GLOW_SHADER
+	material.set_shader_parameter("bulbs", bulbs)
+	material.set_shader_parameter("radius", float(GLOW[key][3]))
+	# Indicators must read clearly in daylight while they blink.
+	material.set_shader_parameter("edge_alpha", 0.68 if key.begins_with("ind") else 0.40)
+	# Drawn over the tail lamp where both share a lens.
+	material.render_priority = 2 if key.begins_with("ind") else 1
+	_set_glow(material, key)
 	return material
+
+
+static func _set_glow(material: ShaderMaterial, key: String) -> void:
+	var glow: Array = GLOW[key]
+	material.set_shader_parameter("lamp_color", glow[0])
+	material.set_shader_parameter("core_color", glow[1])
+	material.set_shader_parameter("energy", float(glow[2]))
+
+
+## Lamp meshes (model space, front +Z) and centres of a loaded model whose
+## front points to -Z, such as a traffic source model.
+static func lamp_data(model: Node3D, id: String) -> Dictionary:
+	if not _cache.has(id):
+		_cache[id] = _scan(model, id, true)
+	return _cache[id]
+
+
+## Switched-on lamps come up over a few frames instead of popping on.
+func _process(delta: float) -> void:
+	for key in _warm.keys():
+		var value := minf(float(_warm[key]) + delta * 12.0, 1.0)
+		(_mats[key] as ShaderMaterial).set_shader_parameter("warm", value)
+		if value >= 1.0:
+			_warm.erase(key)
+		else:
+			_warm[key] = value
+
+
+func _show(key: String, on: bool) -> void:
+	if not _nodes.has(key):
+		return
+	var node: MeshInstance3D = _nodes[key]
+	if on and not node.visible:
+		_warm[key] = 0.35
+		(_mats[key] as ShaderMaterial).set_shader_parameter("warm", 0.35)
+	node.visible = on
 
 
 ## Head, running and tail lamps.
 func set_lights(on: bool) -> void:
 	_lights_on = on
-	if _nodes.has("head"):
-		_nodes["head"].visible = on
+	_show("head", on)
 	_update_tail()
 
 
@@ -275,23 +331,19 @@ func set_brake(on: bool) -> void:
 func _update_tail() -> void:
 	if not _nodes.has("tail"):
 		return
-	_nodes["tail"].visible = _lights_on or _brake_on
-	_mats["tail"].emission_energy_multiplier = 3.6 if _brake_on else 1.1
-	_mats["tail"].albedo_color = Color(1.0, 0.16, 0.08) if _brake_on else TAIL_COLOR
+	_show("tail", _lights_on or _brake_on)
+	_set_glow(_mats["tail"], "brake" if _brake_on else "tail")
 
 
 ## White reverse lamps.
 func set_reverse(on: bool) -> void:
-	if _nodes.has("reverse"):
-		_nodes["reverse"].visible = on
+	_show("reverse", on)
 
 
 ## Indicators: side -1 left, +1 right, 0 off; hazards blink both sides.
 func set_indicators(side: int, hazards: bool, blink_on: bool) -> void:
-	if _nodes.has("ind_left"):
-		_nodes["ind_left"].visible = blink_on and (hazards or side < 0)
-	if _nodes.has("ind_right"):
-		_nodes["ind_right"].visible = blink_on and (hazards or side > 0)
+	_show("ind_left", blink_on and (hazards or side < 0))
+	_show("ind_right", blink_on and (hazards or side > 0))
 
 
 ## Lamp centre in model space: "head_l", "head_r", "tail_l", "tail_r",
@@ -404,6 +456,19 @@ static func _scan(space: Node3D, id: String, flip := false) -> Dictionary:
 					if absf(centre.z) < 0.80 * half.y or centre.y > 1.15 \
 							or absf(centre.x) < 0.18:
 						continue
+				# Lamp "glass" surfaces also hold rear-window pieces on some
+				# models: keep only the part inside the real lamp housing.
+				if label.contains("glass") and not _near_lamp(id, centre):
+					continue
+				# Sloped glass above the lamp line is rear window (its faces
+				# may point either way), never a lamp.
+				# Tall SUVs carry their tail lamps higher than that line.
+				var table := table_positions(id)
+				var tail_y: float = 0.0 if table.is_empty() else (table[1] as Vector3).y
+				var limit := tail_y + 0.08 if tail_y > 1.05 else 0.97
+				if label.contains("glass") and centre.z < 0.0 and centre.y > limit \
+						and absf((tri_n[0] + tri_n[1] + tri_n[2]).y / 3.0) > 0.28:
+					continue
 				tris.append([centre, tri_v, tri_n, is_lamp])
 
 	var buckets := {"head": [], "tail": [], "ind_left": [], "ind_right": [], "reverse": []}
@@ -496,6 +561,21 @@ static func _scan(space: Node3D, id: String, flip := false) -> Dictionary:
 	return {"meshes": meshes, "lens_meshes": lens_meshes,
 			"positions": positions,
 			"eye": _estimate_eye(id, steer, height)}
+
+
+## True when a point is inside the housing of a measured lamp at its end.
+static func _near_lamp(id: String, at: Vector3) -> bool:
+	var table: Array = table_positions(id)
+	if table.is_empty():
+		return true
+	# Centre high brake lamp / light bar.
+	if at.z < 0.0 and absf(at.x) <= 0.14:
+		return true
+	for row in ([0, 2] if at.z > 0.0 else [1, 3, 4]):
+		var lamp: Vector3 = table[row]
+		if absf(absf(at.x) - lamp.x) < 0.34 and absf(at.y - lamp.y) < 0.24:
+			return true
+	return false
 
 
 static func _sum_key(function: String, side: float) -> String:

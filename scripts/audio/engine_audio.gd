@@ -222,6 +222,16 @@ func _physics_process(delta: float) -> void:
 	if controls_on:
 		_throttle = clampf(Input.get_action_strength("accelerate"), 0.0, 1.0)
 		_brake = clampf(Input.get_action_strength("brake"), 0.0, 1.0)
+		if _car.get_forward_speed() < -0.15:
+			# Reversing: the brake pedal drives the car, so the engine
+			# must follow it.
+			var pedal := _brake
+			_brake = _throttle
+			_throttle = pedal
+		else:
+			# Same brake priority as PlayerCar: no revving or limiter while
+			# the brakes hold the car against the accelerator.
+			_throttle *= 1.0 - _brake
 	else:
 		_throttle = 0.0
 		_brake = 0.0

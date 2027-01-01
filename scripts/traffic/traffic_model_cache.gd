@@ -79,8 +79,23 @@ static func get_cache(model_id: String) -> Dictionary:
 	var clear_part := _merge_buckets(clear_buckets, clear_materials)
 	result["clear_mesh"] = clear_part[0]
 	result["clear_keys"] = clear_part[1]
+	if GLB23_PATHS.has(model_id):
+		result["lamps"] = _lamps(instance, model_id)
 	instance.free()
 	_cache[model_id] = result
+	return result
+
+
+## Function name -> [mesh, material], from the model's own lamp geometry.
+static func _lamps(instance: Node3D, model_id: String) -> Dictionary:
+	var data := CarLights.lamp_data(instance, model_id)
+	var result := {}
+	for key in ["head", "tail", "ind_left", "ind_right"]:
+		var mesh: ArrayMesh = data["meshes"].get(key)
+		if mesh != null:
+			result[key] = [mesh, CarLights.glow_material(key, data["positions"])]
+	if result.has("tail"):
+		result["brake"] = [result["tail"][0], CarLights.glow_material("brake", data["positions"])]
 	return result
 
 
@@ -125,6 +140,7 @@ static func _merge_buckets(buckets: Dictionary, materials: Dictionary) -> Array:
 		tool.begin(Mesh.PRIMITIVE_TRIANGLES)
 		for item in buckets[key]:
 			tool.append_from(item[0] as Mesh, int(item[1]), item[2] as Transform3D)
+		tool.index()
 		var flat := tool.commit()
 		if flat == null or flat.get_surface_count() == 0:
 			continue
